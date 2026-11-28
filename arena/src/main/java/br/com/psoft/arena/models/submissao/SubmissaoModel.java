@@ -26,6 +26,7 @@ import jakarta.persistence.PostLoad;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
+import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
@@ -39,6 +40,7 @@ import lombok.NoArgsConstructor;
 )
 @Getter
 @NoArgsConstructor
+@AllArgsConstructor 
 public class SubmissaoModel {
 
     private static final int TAMANHO_MAXIMO_OBSERVACAO = 1000;
@@ -110,6 +112,15 @@ public class SubmissaoModel {
     public void falhar(String motivo) {
         estadoAtual().falhar(this, motivo);
     }
+
+     /**
+     * Reprocessa a submissão atual caso ela esteja em estado de falha,
+     * delegando a validação e transição de estado para o padrão State.
+     */
+    public void reprocessar(){
+        estadoAtual().reprocessar(this);
+    }
+
 
     public void transicionarPara(StatusSubmissao novoStatus, String observacao) {
         aplicarTransicao(
