@@ -36,4 +36,13 @@ public interface SubmissaoRepository extends JpaRepository<SubmissaoModel, Long>
 
     @EntityGraph(attributePaths = {"historico", "estudante"})
     Optional<SubmissaoModel> findByIdAndEstudanteId(Long id, Long estudanteId);
+
+    @Query("""
+    select s from SubmissaoModel s
+    where s.atividade.id = :atividadeId
+      and s.versao = (select max(s2.versao) from SubmissaoModel s2
+                      where s2.atividade.id = s.atividade.id
+                        and s2.estudante.id = s.estudante.id)
+    """)
+    List<SubmissaoModel> findUltimasVersoesPorAtividade(@Param("atividadeId") Long atividadeId);
 }

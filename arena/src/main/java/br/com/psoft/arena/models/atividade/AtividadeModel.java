@@ -172,4 +172,8 @@ public class AtividadeModel {
                 .findFirst()
                 .orElse(null);
     }
+
+    public boolean estaConcluida() {
+        return this.status != StatusAtividade.ABERTA;
+    }
 }
