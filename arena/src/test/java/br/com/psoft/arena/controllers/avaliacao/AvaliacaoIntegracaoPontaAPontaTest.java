@@ -183,7 +183,7 @@ class AvaliacaoIntegracaoPontaAPontaTest {
         );
 
         // Nenhuma notificação deve ter sido gerada
-        assertThat(notificacaoRepository.findBySubmissaoId(submissao.getId())).isEmpty();
+        assertThat(notificacaoRepository.findBySubmissaoIdOrderByDataHoraAscIdAsc(submissao.getId())).isEmpty();
     }
 
     @Test

@@ -67,7 +67,9 @@ class NotificacaoServiceTest {
         submissao.concluir();
 
         when(avaliacaoRepository.existsBySubmissaoId(100L)).thenReturn(true);
-        when(notificacaoRepository.findBySubmissaoId(100L)).thenReturn(Optional.empty());
+        when(notificacaoRepository.findBySubmissaoIdAndStatusAndDataHora(
+            eq(100L), eq(StatusSubmissao.CONCLUIDA), any()
+        )).thenReturn(Optional.empty());
         when(notificacaoRepository.save(any(NotificacaoModel.class)))
             .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -115,12 +117,37 @@ class NotificacaoServiceTest {
         NotificacaoModel existente = new NotificacaoModel(estudante, submissao, "Mensagem existente");
 
         when(avaliacaoRepository.existsBySubmissaoId(100L)).thenReturn(true);
-        when(notificacaoRepository.findBySubmissaoId(100L)).thenReturn(Optional.of(existente));
+        when(notificacaoRepository.findBySubmissaoIdAndStatusAndDataHora(
+            eq(100L), eq(StatusSubmissao.CONCLUIDA), any()
+        )).thenReturn(Optional.of(existente));
 
         NotificacaoModel resultado = notificacaoService.notificarResultadoDisponivel(submissao);
 
         assertThat(resultado).isEqualTo(existente);
         verify(notificacaoRepository, never()).save(any());
+    }
+
+    @Test
+    void deveCriarNotificacoesParaTransicoesDiferentesDaMesmaSubmissao() {
+        submissao.encaminharParaFila();
+        submissao.iniciarProcessamento();
+        submissao.falhar("Erro interno na avaliação");
+
+        when(notificacaoRepository.findBySubmissaoIdAndStatusAndDataHora(
+            eq(100L), any(StatusSubmissao.class), any()
+        )).thenReturn(Optional.empty());
+        when(notificacaoRepository.save(any(NotificacaoModel.class)))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+
+        NotificacaoModel falha = notificacaoService.notificarFalha(submissao);
+        submissao.reprocessar();
+        NotificacaoModel reprocessamento = notificacaoService.notificarReprocessamento(submissao);
+
+        assertThat(falha.getStatus()).isEqualTo(StatusSubmissao.FALHA);
+        assertThat(falha.getMensagem()).contains("falha", "reprocessamento");
+        assertThat(reprocessamento.getStatus()).isEqualTo(StatusSubmissao.EM_FILA);
+        assertThat(reprocessamento.getMensagem()).contains("reprocessada");
+        verify(notificacaoRepository, times(2)).save(any(NotificacaoModel.class));
     }
 
     @Test

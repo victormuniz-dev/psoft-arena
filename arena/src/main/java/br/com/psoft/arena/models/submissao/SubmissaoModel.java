@@ -111,6 +111,14 @@ public class SubmissaoModel {
         estadoAtual().falhar(this, motivo);
     }
 
+    /**
+     * Reprocessa a submissão atual caso ela esteja no estado {@link StatusSubmissao#FALHA},
+     * delegando a validação e a transição de estado para o padrão State.
+     */
+    public void reprocessar() {
+        estadoAtual().reprocessar(this);
+    }
+
     public void transicionarPara(StatusSubmissao novoStatus, String observacao) {
         aplicarTransicao(
             novoStatus,

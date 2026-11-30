@@ -45,6 +45,7 @@ public class SubmissaoTransicaoService {
     public SubmissaoModel falhar(Long submissaoId, String motivo) {
         SubmissaoModel submissao = buscar(submissaoId);
         submissao.falhar(motivo);
+        notificacaoService.notificarFalha(submissao);
 
         return submissao;
     }

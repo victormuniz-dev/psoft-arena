@@ -24,6 +24,15 @@ public interface EstadoSubmissao {
         throw transicaoInvalida(submissao, "registrar falha");
     }
 
+    /**
+     * Reenfileira uma submissão que apresentou falha na avaliação.
+     *
+     * @param submissao submissão a ser reprocessada
+     */
+    default void reprocessar(SubmissaoModel submissao) {
+        throw transicaoInvalida(submissao, "reprocessar");
+    }
+
     default BusinessRuleException transicaoInvalida(SubmissaoModel submissao, String acao) {
         return new BusinessRuleException(
             "Não é possível " + acao + " a submissão "
