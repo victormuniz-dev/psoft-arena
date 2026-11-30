@@ -40,6 +40,6 @@ public interface TurmaRepository extends JpaRepository<TurmaModel, Long> {
     @Query("SELECT DISTINCT t FROM TurmaModel t JOIN t.estudantes e WHERE e.id = :estudanteId")
     List<TurmaModel> findAllByEstudanteId(@Param("estudanteId") Long estudanteId);
 
-    @Query("select t from TurmaModel t left join fetch t.estudantes where t.id = :id")
+   @Query("select t from TurmaModel t left join fetch t.estudantes where t.id = :id")
     Optional<TurmaModel> buscarComEstudantes(@Param("id") Long id);
 }

@@ -176,4 +176,8 @@ public class AtividadeModel {
     public boolean estaConcluida() {
         return this.status != StatusAtividade.ABERTA;
     }
+
+    public void setConfiguracoesLlm(List<ConfiguracaoLlmModel> configuracoesLlm) {
+        this.configuracoesLlm = configuracoesLlm;
+    }
 }
