@@ -134,13 +134,21 @@ class AvaliacaoIntegracaoPontaAPontaTest {
         assertThat(avaliacao.getNotaFinal().getJustificativa()).isNotBlank();
         assertThat(avaliacao.getNotaFinal().getEvidencias()).isNotBlank();
 
-        // 5 & 6. Confirmar que a notificação foi gerada
+        // 5 & 6. Confirmar que a notificação foi gerada após o commit da transição
+        await().atMost(TEMPO_MAXIMO).pollInterval(Duration.ofMillis(100)).untilAsserted(() -> {
+            List<NotificacaoModel> notificacoes = notificacaoRepository
+                .findByEstudanteIdOrderByDataHoraDesc(estudante.getId());
+            assertThat(notificacoes).hasSize(1);
+        });
+
         List<NotificacaoModel> notificacoes = notificacaoRepository
             .findByEstudanteIdOrderByDataHoraDesc(estudante.getId());
-        assertThat(notificacoes).hasSize(1);
         NotificacaoModel notificacao = notificacoes.get(0);
         assertThat(notificacao.getEstudante().getId()).isEqualTo(estudante.getId());
         assertThat(notificacao.getSubmissao().getId()).isEqualTo(submissaoId);
+        assertThat(notificacao.getStatus()).isEqualTo(StatusSubmissao.CONCLUIDA);
+        assertThat(notificacao.getVersaoSubmissao()).isEqualTo(1);
+        assertThat(notificacao.getEventoId()).isNotBlank();
         assertThat(notificacao.getMensagem()).contains("concluída");
 
         // 7. Consultar o resultado pelo endpoint GET /submissoes/estudante/{estudanteId}/{submissaoId}/resultado
@@ -159,6 +167,8 @@ class AvaliacaoIntegracaoPontaAPontaTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(1))
             .andExpect(jsonPath("$[0].submissaoId").value(submissaoId))
+            .andExpect(jsonPath("$[0].status").value("CONCLUIDA"))
+            .andExpect(jsonPath("$[0].versao").value(1))
             .andExpect(jsonPath("$[0].mensagem").value(notificacao.getMensagem()));
     }
 
@@ -183,6 +193,12 @@ class AvaliacaoIntegracaoPontaAPontaTest {
         );
 
         // Nenhuma notificação deve ter sido gerada
+        assertThat(notificacaoRepository.findBySubmissaoIdOrderByDataHoraAscIdAsc(submissao.getId())).isEmpty();
+
+        // A reconciliação executada ao listar notificações também deve ignorar
+        // uma submissão CONCLUIDA cujo resultado não existe: não se anuncia um
+        // resultado indisponível como se estivesse pronto.
+        assertThat(notificacaoService.listarPorEstudante(estudante.getId())).isEmpty();
         assertThat(notificacaoRepository.findBySubmissaoIdOrderByDataHoraAscIdAsc(submissao.getId())).isEmpty();
     }
 

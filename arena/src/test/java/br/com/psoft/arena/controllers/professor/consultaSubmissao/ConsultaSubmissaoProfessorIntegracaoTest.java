@@ -219,6 +219,64 @@ class ConsultaSubmissaoProfessorIntegracaoTest {
     }
 
     @Test
+    @DisplayName("Deve detalhar submissão concluída sem avaliação como resultado indisponível")
+    void deveDetalharConcluidaSemAvaliacaoComoIndisponivel() throws Exception {
+        SubmissaoModel semAvaliacao = submissaoRepository.save(
+            submissao(maria, 2, StatusSubmissao.CONCLUIDA)
+        );
+
+        mockMvc.perform(get("/professores/{id}/atividades/{ativ}/submissoes/{sub}",
+                responsavel.getId(), atividade.getId(), semAvaliacao.getId())
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("CONCLUIDA"))
+            .andExpect(jsonPath("$.resultado").exists())
+            .andExpect(jsonPath("$.resultado.disponivel").value(false))
+            .andExpect(jsonPath("$.resultado.situacao").value("CONCLUIDA"))
+            .andExpect(jsonPath("$.resultado.nota").doesNotExist())
+            .andExpect(jsonPath("$.resultado.justificativa").doesNotExist())
+            .andExpect(jsonPath("$.resultado.mensagem").value(
+                org.hamcrest.Matchers.containsString("não foi encontrada")
+            ));
+    }
+
+    @Test
+    @DisplayName("Não deve expor avaliação persistida de submissão que terminou em falha")
+    void naoDeveExporAvaliacaoDeSubmissaoComFalha() throws Exception {
+        SubmissaoModel falha = new SubmissaoModel(
+            carlos,
+            atividade.getId(),
+            "public class Solucao { }",
+            2
+        );
+        falha.encaminharParaFila();
+        falha.iniciarProcessamento();
+        falha.falhar("Falha depois da avaliação");
+        falha = submissaoRepository.save(falha);
+
+        // Avaliação persistida antes da falha na conclusão: não pode vazar.
+        avaliacaoRepository.save(new AvaliacaoModel(
+            falha,
+            new NotaFinal(new BigDecimal("5.0"), "Evidências", "Justificativa")
+        ));
+
+        mockMvc.perform(get("/professores/{id}/atividades/{ativ}/submissoes/{sub}",
+                responsavel.getId(), atividade.getId(), falha.getId())
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("FALHA"))
+            .andExpect(jsonPath("$.resultado").doesNotExist());
+
+        mockMvc.perform(get(rota())
+                .param("status", "FALHA")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].id").value(falha.getId()))
+            .andExpect(jsonPath("$[0].nota").doesNotExist());
+    }
+
+    @Test
     @DisplayName("Deve retornar 404 para submissão de outra atividade no fluxo completo")
     void deveRetornar404ParaSubmissaoDeOutraAtividadeNoFluxoCompleto() throws Exception {
         AtividadeModel outraAtividade = new AtividadeModel(
