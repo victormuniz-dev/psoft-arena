@@ -18,6 +18,6 @@ public interface ReprocessamentoSubmissaoService {
      * @param submissaoId identificador da submissão a ser reprocessada
      * @return a {@link SubmissaoModel} atualizada no estado {@code EM_FILA}
      */
-    SubmissaoModel reprocessar(Long professorId, Long  submissaoId); 
-    
+    SubmissaoModel reprocessar(Long professorId, Long  submissaoId);
+
 }

@@ -14,7 +14,7 @@ import br.com.psoft.arena.services.submissao.reprocessamentoSubmissao.Reprocessa
  * Controlador REST responsável por expor o endpoint de reprocessamento
  * de submissões com falha para professores (US12).
  */
-@RestController 
+@RestController
 @RequestMapping ("/api/professor/{professorId}/submissoes/{submissaoId}/reprocessar")
 public class ReprocessamentoSubmissaoController {
     private final ReprocessamentoSubmissaoService reprocessamentoService;
@@ -32,14 +32,14 @@ public class ReprocessamentoSubmissaoController {
      * @param submissaoId identificador da submissão a ser reprocessada
      * @return resposta HTTP 202 (Accepted) contendo os dados da submissão reenfileirada
      */
-    @PostMapping 
+    @PostMapping
     public  ResponseEntity<ReprocessamentoSubmissaoResponseDto> reprocessar(
             @PathVariable  Long professorId,
             @PathVariable  Long submissaoId){
-        SubmissaoModel submissao = reprocessamentoService.reprocessar(professorId, submissaoId); 
-        return ResponseEntity.accepted().body(ReprocessamentoSubmissaoResponseDto.fromModel(submissao)); 
+        SubmissaoModel submissao = reprocessamentoService.reprocessar(professorId, submissaoId);
+        return ResponseEntity.accepted().body(ReprocessamentoSubmissaoResponseDto.fromModel(submissao));
 
     }
 
-    
+
 }

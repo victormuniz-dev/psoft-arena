@@ -12,18 +12,18 @@ import lombok.NoArgsConstructor;
  * DTO de resposta para a solicitação de reprocessamento de uma submissão com falha (US12).
  */
 
-@Data 
-@NoArgsConstructor 
-@AllArgsConstructor 
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
 public class ReprocessamentoSubmissaoResponseDto {
 
-    private Long submissaoId; 
-    private Long atividadeId; 
-    private Integer versao; 
-    private StatusSubmissao statusAtual; 
-    private LocalDateTime dataHoraSubmissao; 
-    private String mensagem; 
-    
+    private Long submissaoId;
+    private Long atividadeId;
+    private Integer versao;
+    private StatusSubmissao statusAtual;
+    private LocalDateTime dataHoraSubmissao;
+    private String mensagem;
+
     /**
      * Converte uma {@link SubmissaoModel} reprocessada em seu respectivo DTO de resposta.
      *
