@@ -1,6 +1,7 @@
 package br.com.psoft.arena.models.submissao;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -40,15 +41,43 @@ public class HistoricoStatusSubmissaoModel {
     @Column(length = 1000)
     private String observacao;
 
+    /**
+     * Identificador estável do evento de transição. É a chave de idempotência
+     * usada pelas notificações, independentemente de data/hora ou do estado
+     * atual da submissão.
+     */
+    @Column(name = "evento_id", nullable = false, unique = true, length = 36)
+    private String eventoId;
+
+    /**
+     * Indica se a transição deve gerar uma notificação persistida para o
+     * estudante. Transições internas (submissão, entrada na fila e início do
+     * processamento) não são notificadas.
+     */
+    @Column(nullable = false)
+    private boolean notificavel;
+
     public HistoricoStatusSubmissaoModel(
         SubmissaoModel submissao,
         StatusSubmissao status,
         LocalDateTime dataHora,
         String observacao
     ) {
+        this(submissao, status, dataHora, observacao, false);
+    }
+
+    public HistoricoStatusSubmissaoModel(
+        SubmissaoModel submissao,
+        StatusSubmissao status,
+        LocalDateTime dataHora,
+        String observacao,
+        boolean notificavel
+    ) {
         this.submissao = submissao;
         this.status = status;
         this.dataHora = dataHora;
         this.observacao = observacao;
+        this.eventoId = UUID.randomUUID().toString();
+        this.notificavel = notificavel;
     }
 }

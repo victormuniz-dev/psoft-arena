@@ -93,6 +93,37 @@ As US1 a US5 já estavam concluídas quando as US6 a US10 foram iniciadas.
 - Spring Boot e JPA/Hibernate (entidades, repositórios e injeção de dependência)
 - API pública do Grok para a avaliação por LLM
 
+## Autenticação e autorização
+
+O projeto **não implementa autenticação** (login, token, sessão, JWT ou OAuth).
+Os endpoints recebem identificadores como `estudanteId` e `professorId` diretamente
+na rota ou em parâmetros de consulta, e as regras de autorização apenas comparam
+esses identificadores com os vínculos persistidos (por exemplo, o professor
+responsável pela turma da atividade).
+
+Isso **não é autenticação** e **não protege** uma aplicação exposta publicamente:
+qualquer cliente que conheça ou adivinhe um identificador pode consultar ou agir
+em nome daquele estudante/professor. O mecanismo atual serve apenas para o escopo
+acadêmico e para os critérios de aceitação das histórias, que não preveem
+autenticação real. Antes de qualquer implantação pública, é necessário adicionar
+autenticação e autorização apropriadas.
+
 ## Como executar
 
-> Preencher com os comandos de build, configuração e execução usados pelo grupo.
+Requisitos: JDK 17+ e Maven (ou use o Maven Wrapper incluído no módulo).
+
+```bash
+cd arena
+
+# Com o Maven Wrapper (baixa o Maven na primeira execução)
+./mvnw test
+./mvnw spring-boot:run
+
+# Ou com um Maven já instalado
+mvn test
+mvn spring-boot:run
+```
+
+A aplicação usa H2 em memória por padrão. O console fica disponível em
+`/h2-console`. A chave mestra de criptografia deve ser fornecida pela variável de
+ambiente `ARENA_CRIPTOGRAFIA_CHAVE_MESTRA` (AES-256 em Base64).

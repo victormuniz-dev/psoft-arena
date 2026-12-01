@@ -14,7 +14,8 @@ public class EstadoProcessando implements EstadoSubmissao {
     public void concluir(SubmissaoModel submissao) {
         submissao.transicionarPara(
             StatusSubmissao.CONCLUIDA,
-            "Avaliação da submissão concluída com sucesso."
+            "Avaliação da submissão concluída com sucesso.",
+            true
         );
     }
 
@@ -24,6 +25,6 @@ public class EstadoProcessando implements EstadoSubmissao {
             ? "Ocorreu um erro que impediu a conclusão da avaliação."
             : motivo;
 
-        submissao.transicionarPara(StatusSubmissao.FALHA, observacao);
+        submissao.transicionarPara(StatusSubmissao.FALHA, observacao, true);
     }
 }

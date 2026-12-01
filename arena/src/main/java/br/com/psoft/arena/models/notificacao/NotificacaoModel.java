@@ -1,6 +1,7 @@
 package br.com.psoft.arena.models.notificacao;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 import br.com.psoft.arena.models.estudante.EstudanteModel;
 import br.com.psoft.arena.models.submissao.StatusSubmissao;
@@ -50,6 +51,17 @@ public class NotificacaoModel {
     @Column(name = "data_hora", nullable = false)
     private LocalDateTime dataHora;
 
+    /**
+     * Identificador do evento de transição que originou a notificação.
+     * A restrição de unicidade garante que o mesmo evento nunca seja
+     * notificado duas vezes.
+     */
+    @Column(name = "evento_id", nullable = false, unique = true, length = 36)
+    private String eventoId;
+
+    @Column(name = "versao_submissao", nullable = false)
+    private Integer versaoSubmissao;
+
     public NotificacaoModel(
         EstudanteModel estudante,
         SubmissaoModel submissao,
@@ -70,6 +82,26 @@ public class NotificacaoModel {
         StatusSubmissao status,
         String mensagem,
         LocalDateTime dataHora
+    ) {
+        this(
+            estudante,
+            submissao,
+            status,
+            mensagem,
+            dataHora,
+            UUID.randomUUID().toString(),
+            submissao == null ? null : submissao.getVersao()
+        );
+    }
+
+    public NotificacaoModel(
+        EstudanteModel estudante,
+        SubmissaoModel submissao,
+        StatusSubmissao status,
+        String mensagem,
+        LocalDateTime dataHora,
+        String eventoId,
+        Integer versaoSubmissao
     ) {
         if (estudante == null || submissao == null) {
             throw new IllegalArgumentException(
@@ -95,10 +127,24 @@ public class NotificacaoModel {
             );
         }
 
+        if (eventoId == null || eventoId.isBlank()) {
+            throw new IllegalArgumentException(
+                "O identificador do evento da notificação é obrigatório."
+            );
+        }
+
+        if (versaoSubmissao == null) {
+            throw new IllegalArgumentException(
+                "A versão da submissão da notificação é obrigatória."
+            );
+        }
+
         this.estudante = estudante;
         this.submissao = submissao;
         this.status = status;
         this.mensagem = mensagem;
         this.dataHora = dataHora;
+        this.eventoId = eventoId;
+        this.versaoSubmissao = versaoSubmissao;
     }
 }

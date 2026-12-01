@@ -91,7 +91,8 @@ public class SubmissaoModel {
         aplicarTransicao(
             StatusSubmissao.SUBMETIDA,
             "Submissão registrada.",
-            this.dataHoraSubmissao
+            this.dataHoraSubmissao,
+            false
         );
     }
 
@@ -120,17 +121,35 @@ public class SubmissaoModel {
     }
 
     public void transicionarPara(StatusSubmissao novoStatus, String observacao) {
+        transicionarPara(novoStatus, observacao, false);
+    }
+
+    /**
+     * Registra uma transição de estado e indica se ela deve originar uma
+     * notificação persistida para o estudante.
+     *
+     * @param novoStatus   estado de destino
+     * @param observacao   descrição da transição
+     * @param notificavel  {@code true} para eventos que geram notificação
+     */
+    public void transicionarPara(
+        StatusSubmissao novoStatus,
+        String observacao,
+        boolean notificavel
+    ) {
         aplicarTransicao(
             novoStatus,
             observacao,
-            LocalDateTime.now().truncatedTo(ChronoUnit.MICROS)
+            LocalDateTime.now().truncatedTo(ChronoUnit.MICROS),
+            notificavel
         );
     }
 
     private void aplicarTransicao(
         StatusSubmissao novoStatus,
         String observacao,
-        LocalDateTime dataHora
+        LocalDateTime dataHora,
+        boolean notificavel
     ) {
         StatusSubmissao estadoAnterior = this.status;
         EstadoSubmissao novoEstado = EstadoSubmissaoFactory.obter(novoStatus);
@@ -138,7 +157,7 @@ public class SubmissaoModel {
 
         this.status = novoStatus;
         this.estadoAtual = novoEstado;
-        registrarHistorico(dataHora, observacaoNormalizada);
+        registrarHistorico(dataHora, observacaoNormalizada, notificavel);
         notificar(estadoAnterior, novoStatus, dataHora, observacaoNormalizada);
     }
 
@@ -155,13 +174,18 @@ public class SubmissaoModel {
         return this.estadoAtual;
     }
 
-    private void registrarHistorico(LocalDateTime dataHora, String observacao) {
+    private void registrarHistorico(
+        LocalDateTime dataHora,
+        String observacao,
+        boolean notificavel
+    ) {
         this.historico.add(
             new HistoricoStatusSubmissaoModel(
                 this,
                 this.status,
                 dataHora,
-                observacao
+                observacao,
+                notificavel
             )
         );
     }

@@ -1,9 +1,10 @@
 package br.com.psoft.arena.services.notificacao;
 
-import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import br.com.psoft.arena.dtos.notificacao.NotificacaoResponseDto;
@@ -25,8 +26,17 @@ public class NotificacaoService {
     private final NotificacaoRepository notificacaoRepository;
     private final EstudanteRepository estudanteRepository;
     private final AvaliacaoRepository avaliacaoRepository;
+    private final NotificacaoReconciliacaoService reconciliacaoService;
 
-    @Transactional
+    /**
+     * Persiste a notificação de resultado disponível em uma transação própria.
+     *
+     * <p>A notificação é criada depois do commit da transição de estado e é
+     * idempotente pelo identificador do evento do histórico. Uma falha aqui não
+     * desfaz a conclusão da submissão; o evento permanece disponível para
+     * reconciliação.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public NotificacaoModel notificarResultadoDisponivel(
         SubmissaoModel submissao
     ) {
@@ -43,16 +53,13 @@ public class NotificacaoService {
             );
         }
 
-        String mensagem = "Sua avaliação da submissão #"
-            + submissao.getId()
-            + " (versão " + submissao.getVersao()
-            + ") da atividade #" + submissao.getAtividadeId()
-            + " foi concluída. O resultado está disponível para consulta.";
-
-        return notificarTransicao(submissao, StatusSubmissao.CONCLUIDA, mensagem);
+        return criarNotificacao(
+            submissao,
+            localizarEvento(submissao, StatusSubmissao.CONCLUIDA)
+        );
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public NotificacaoModel notificarFalha(SubmissaoModel submissao) {
         if (submissao == null
             || submissao.getStatus() != StatusSubmissao.FALHA) {
@@ -61,19 +68,13 @@ public class NotificacaoService {
             );
         }
 
-        String motivo = ultimaObservacao(submissao);
-        String mensagem = "A avaliação da submissão #"
-            + submissao.getId()
-            + " (versão " + submissao.getVersao()
-            + ") da atividade #" + submissao.getAtividadeId()
-            + " apresentou falha."
-            + (motivo == null || motivo.isBlank() ? "" : " Motivo: " + motivo)
-            + " O professor responsável poderá solicitar o reprocessamento.";
-
-        return notificarTransicao(submissao, StatusSubmissao.FALHA, mensagem);
+        return criarNotificacao(
+            submissao,
+            localizarEvento(submissao, StatusSubmissao.FALHA)
+        );
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public NotificacaoModel notificarReprocessamento(SubmissaoModel submissao) {
         if (submissao == null
             || submissao.getStatus() != StatusSubmissao.EM_FILA) {
@@ -82,21 +83,26 @@ public class NotificacaoService {
             );
         }
 
-        String mensagem = "A submissão #"
-            + submissao.getId()
-            + " (versão " + submissao.getVersao()
-            + ") da atividade #" + submissao.getAtividadeId()
-            + " foi reprocessada pelo professor e encaminhada novamente para avaliação.";
-
-        return notificarTransicao(submissao, StatusSubmissao.EM_FILA, mensagem);
+        return criarNotificacao(
+            submissao,
+            localizarEvento(submissao, StatusSubmissao.EM_FILA)
+        );
     }
 
-    @Transactional(readOnly = true)
+    /**
+     * Lista as notificações do estudante. A reconciliação é executada em
+     * transação própria e confirmada antes da consulta, garantindo que uma
+     * notificação recuperada apareça imediatamente na listagem.
+     */
     public List<NotificacaoResponseDto> listarPorEstudante(Long estudanteId) {
         if (estudanteId == null
             || !estudanteRepository.existsById(estudanteId)) {
             throw new ResourceNotFoundException("Estudante", estudanteId);
         }
+
+        // Recupera notificações cujo evento já foi confirmado no histórico,
+        // mas cuja gravação falhou depois do commit da transição.
+        reconciliacaoService.reconciliar(estudanteId);
 
         return notificacaoRepository
             .findByEstudanteIdOrderByDataHoraDesc(estudanteId)
@@ -105,49 +111,52 @@ public class NotificacaoService {
             .toList();
     }
 
-    private NotificacaoModel notificarTransicao(
+    private NotificacaoModel criarNotificacao(
         SubmissaoModel submissao,
-        StatusSubmissao status,
-        String mensagem
+        HistoricoStatusSubmissaoModel evento
     ) {
-        LocalDateTime dataHora = dataHoraDaTransicao(submissao);
+        Optional<NotificacaoModel> existente = notificacaoRepository
+            .findByEventoId(evento.getEventoId());
 
-        return notificacaoRepository
-            .findBySubmissaoIdAndStatusAndDataHora(
-                submissao.getId(),
-                status,
-                dataHora
-            )
-            .orElseGet(() -> notificacaoRepository.save(
-                new NotificacaoModel(
-                    submissao.getEstudante(),
-                    submissao,
-                    status,
-                    mensagem,
-                    dataHora
-                )
-            ));
-    }
-
-    private LocalDateTime dataHoraDaTransicao(SubmissaoModel submissao) {
-        List<HistoricoStatusSubmissaoModel> historico = submissao.getHistorico();
-
-        if (!historico.isEmpty()) {
-            return historico.get(historico.size() - 1).getDataHora();
+        if (existente.isPresent()) {
+            return existente.get();
         }
 
-        LocalDateTime dataHoraSubmissao = submissao.getDataHoraSubmissao();
-
-        return dataHoraSubmissao == null ? LocalDateTime.now() : dataHoraSubmissao;
+        return notificacaoRepository.save(
+            NotificacaoFactory.criar(submissao, evento)
+        );
     }
 
-    private String ultimaObservacao(SubmissaoModel submissao) {
+    /**
+     * Localiza o evento de transição correspondente ao status informado,
+     * priorizando eventos marcados como notificáveis. O fallback cobre
+     * históricos gravados antes da introdução do identificador de evento.
+     */
+    private HistoricoStatusSubmissaoModel localizarEvento(
+        SubmissaoModel submissao,
+        StatusSubmissao status
+    ) {
         List<HistoricoStatusSubmissaoModel> historico = submissao.getHistorico();
 
-        if (historico.isEmpty()) {
-            return null;
+        for (int indice = historico.size() - 1; indice >= 0; indice--) {
+            HistoricoStatusSubmissaoModel evento = historico.get(indice);
+
+            if (evento.getStatus() == status && evento.isNotificavel()) {
+                return evento;
+            }
         }
 
-        return historico.get(historico.size() - 1).getObservacao();
+        for (int indice = historico.size() - 1; indice >= 0; indice--) {
+            HistoricoStatusSubmissaoModel evento = historico.get(indice);
+
+            if (evento.getStatus() == status) {
+                return evento;
+            }
+        }
+
+        throw new BusinessRuleException(
+            "Não há evento de transição para o status " + status
+                + " na submissão " + submissao.getId() + "."
+        );
     }
 }

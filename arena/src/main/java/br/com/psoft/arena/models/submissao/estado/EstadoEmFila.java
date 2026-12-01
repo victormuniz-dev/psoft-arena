@@ -24,6 +24,6 @@ public class EstadoEmFila implements EstadoSubmissao {
             ? "A submissão não pôde ser processada."
             : motivo;
 
-        submissao.transicionarPara(StatusSubmissao.FALHA, observacao);
+        submissao.transicionarPara(StatusSubmissao.FALHA, observacao, true);
     }
 }

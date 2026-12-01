@@ -20,7 +20,8 @@ public class EstadoFalha implements EstadoSubmissao {
     public void reprocessar(SubmissaoModel submissao) {
         submissao.transicionarPara(
             StatusSubmissao.EM_FILA,
-            "Submissão reprocessada pelo professor e encaminhada novamente para a fila."
+            "Submissão reprocessada pelo professor e encaminhada novamente para a fila.",
+            true
         );
     }
 }
