@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -132,6 +133,15 @@ class ConsultaSubmissaoProfessorIntegracaoTest {
         avaliacaoRepository.save(
             new AvaliacaoModel(concluida, new NotaFinal(new BigDecimal("8.5"), "Boa estrutura", "Código coeso"))
         );
+    }
+
+    @AfterEach
+    void tearDown() {
+        limparDependenciasDaAtividade();
+        problemaRepository.deleteAll();
+        estrategiaRepository.deleteAll();
+        estudanteRepository.deleteAll();
+        professorRepository.deleteAll();
     }
 
     @Test
