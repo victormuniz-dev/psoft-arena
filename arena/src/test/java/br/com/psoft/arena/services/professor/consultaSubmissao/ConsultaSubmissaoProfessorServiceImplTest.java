@@ -328,6 +328,50 @@ class ConsultaSubmissaoProfessorServiceImplTest {
     }
 
     @Test
+    @DisplayName("Deve expor resultado indisponível quando a submissão concluída não possui avaliação")
+    void deveExporResultadoIndisponivelQuandoConcluidaSemAvaliacao() {
+        SubmissaoModel concluida = submissaoConcluida(carlos, 10L, 1);
+
+        prepararConsulta(PROFESSOR_RESPONSAVEL);
+        when(submissaoRepository.findComHistoricoById(10L)).thenReturn(Optional.of(concluida));
+        when(avaliacaoRepository.findBySubmissaoId(10L)).thenReturn(Optional.empty());
+
+        SubmissaoDetalheProfessorResponseDto detalhe =
+            consultaService.detalharSubmissao(PROFESSOR_RESPONSAVEL, ATIVIDADE_ID, 10L);
+
+        assertNotNull(detalhe.resultado());
+        assertTrue(!detalhe.resultado().disponivel());
+        assertEquals(StatusSubmissao.CONCLUIDA, detalhe.resultado().situacao());
+        assertNull(detalhe.resultado().nota());
+        assertTrue(detalhe.resultado().mensagem().contains("não foi encontrada"));
+    }
+
+    @Test
+    @DisplayName("Não deve expor avaliação persistida de submissão que terminou em falha")
+    void naoDeveExporAvaliacaoDeSubmissaoComFalha() {
+        SubmissaoModel falha = new SubmissaoModel(
+            carlos,
+            ATIVIDADE_ID,
+            "public class Solucao { }",
+            2
+        );
+        ReflectionTestUtils.setField(falha, "id", 12L);
+        falha.encaminharParaFila();
+        falha.iniciarProcessamento();
+        falha.falhar("Falha depois da avaliação");
+
+        prepararConsulta(PROFESSOR_RESPONSAVEL);
+        when(submissaoRepository.findComHistoricoById(12L)).thenReturn(Optional.of(falha));
+
+        SubmissaoDetalheProfessorResponseDto detalhe =
+            consultaService.detalharSubmissao(PROFESSOR_RESPONSAVEL, ATIVIDADE_ID, 12L);
+
+        assertNull(detalhe.resultado());
+        assertEquals(StatusSubmissao.FALHA, detalhe.status());
+        verify(avaliacaoRepository, never()).findBySubmissaoId(any());
+    }
+
+    @Test
     @DisplayName("Deve retornar 404 quando a submissão pertence a outra atividade")
     void deveFalharQuandoSubmissaoPertenceAOutraAtividade() {
         SubmissaoModel deOutraAtividade = submissaoConcluida(carlos, 30L, 1);

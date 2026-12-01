@@ -9,7 +9,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import br.com.psoft.arena.models.submissao.StatusSubmissao;
-import br.com.psoft.arena.exception.BusinessRuleException;
 import br.com.psoft.arena.dtos.avaliacao.ResultadoAvaliacaoResponseDto;
 import br.com.psoft.arena.client.LLMClient;
 import br.com.psoft.arena.client.RespostaLLM;
@@ -113,12 +112,11 @@ public class AvaliacaoService {
             return ResultadoAvaliacaoResponseDto.indisponivel(submissao);
         }
 
-        AvaliacaoModel avaliacao = avaliacaoRepository.findBySubmissaoId(submissaoId)
-            .orElseThrow(() -> new BusinessRuleException(
-                "A submissão está concluída, mas sua avaliação não foi encontrada."
-            ));
-
-        return ResultadoAvaliacaoResponseDto.disponivel(avaliacao);
+        // Regra única para submissão CONCLUIDA sem avaliação: o resultado fica
+        // indisponível e a nota nunca é exposta (muito menos como zero).
+        return avaliacaoRepository.findBySubmissaoId(submissaoId)
+            .map(ResultadoAvaliacaoResponseDto::disponivel)
+            .orElseGet(() -> ResultadoAvaliacaoResponseDto.indisponivel(submissao));
     }
 
 }

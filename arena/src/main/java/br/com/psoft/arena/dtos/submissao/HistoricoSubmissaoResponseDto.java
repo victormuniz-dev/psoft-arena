@@ -35,7 +35,7 @@ public record HistoricoSubmissaoResponseDto(
             submissao.getVersao(),
             submissao.getStatus(),
             submissao.getStatus().getDescricao(),
-            nota
+            submissao.getStatus() == StatusSubmissao.CONCLUIDA ? nota : null
         );
     }
 }

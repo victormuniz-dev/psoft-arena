@@ -22,9 +22,15 @@ public record ResultadoAvaliacaoResponseDto(
 ) {
 
     public static ResultadoAvaliacaoResponseDto indisponivel(SubmissaoModel submissao) {
-        String mensagem = submissao.getStatus() == StatusSubmissao.FALHA
-            ? "A avaliação falhou e o resultado ainda não está disponível."
-            : "A avaliação ainda não foi concluída.";
+        String mensagem;
+
+        if (submissao.getStatus() == StatusSubmissao.FALHA) {
+            mensagem = "A avaliação falhou e o resultado ainda não está disponível.";
+        } else if (submissao.getStatus() == StatusSubmissao.CONCLUIDA) {
+            mensagem = "A submissão está concluída, mas a avaliação não foi encontrada.";
+        } else {
+            mensagem = "A avaliação ainda não foi concluída.";
+        }
 
         return new ResultadoAvaliacaoResponseDto(
             submissao.getId(),

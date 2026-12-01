@@ -17,7 +17,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import br.com.psoft.arena.dtos.avaliacao.ResultadoAvaliacaoResponseDto;
-import br.com.psoft.arena.exception.BusinessRuleException;
 import br.com.psoft.arena.exception.ResourceNotFoundException;
 import br.com.psoft.arena.models.avaliacao.AvaliacaoModel;
 import br.com.psoft.arena.models.avaliacao.NotaFinal;
@@ -169,7 +168,7 @@ class AvaliacaoConsultaServiceTest {
     }
 
     @Test
-    void deveSinalizarInconsistenciaQuandoSubmissaoConcluidaNaoPossuiAvaliacao() {
+    void deveExporResultadoIndisponivelQuandoSubmissaoConcluidaNaoPossuiAvaliacao() {
         SubmissaoModel submissao = criarSubmissao(StatusSubmissao.CONCLUIDA);
 
         when(submissaoRepository.findByIdAndEstudanteId(
@@ -179,9 +178,16 @@ class AvaliacaoConsultaServiceTest {
         when(avaliacaoRepository.findBySubmissaoId(SUBMISSAO_ID))
             .thenReturn(Optional.empty());
 
-        assertThrows(
-            BusinessRuleException.class,
-            () -> service.consultarResultado(ESTUDANTE_ID, SUBMISSAO_ID)
-        );
+        ResultadoAvaliacaoResponseDto resultado =
+            service.consultarResultado(ESTUDANTE_ID, SUBMISSAO_ID);
+
+        assertFalse(resultado.disponivel());
+        assertEquals(StatusSubmissao.CONCLUIDA, resultado.situacao());
+        assertNull(resultado.nota());
+        assertNull(resultado.justificativa());
+        assertNull(resultado.evidencias());
+        assertNull(resultado.dataAvaliacao());
+        assertTrue(resultado.resultados().isEmpty());
+        assertTrue(resultado.mensagem().contains("não foi encontrada"));
     }
 }

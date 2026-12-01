@@ -138,8 +138,11 @@ public class ConsultaSubmissaoProfessorServiceImpl implements ConsultaSubmissaoP
             submissao.getId()
         );
 
+        // Regra única de US11/US13/US14: submissão CONCLUIDA sem avaliação
+        // expõe resultado indisponível, nunca nota zero e nunca ausência de
+        // informação que sugira sucesso.
         return avaliacao
             .map(ResultadoAvaliacaoResponseDto::disponivel)
-            .orElse(null);
+            .orElseGet(() -> ResultadoAvaliacaoResponseDto.indisponivel(submissao));
     }
 }
