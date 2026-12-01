@@ -48,4 +48,20 @@ public interface SubmissaoRepository extends JpaRepository<SubmissaoModel, Long>
         Long atividadeId,
         StatusSubmissao status
     );
+
+    /**
+     * Busca a última versão submetida por cada estudante em uma atividade.
+     *
+     * @param atividadeId identificador da atividade.
+     * @return uma submissão por estudante, correspondente à maior versão dele na atividade.
+     */
+    @EntityGraph(attributePaths = "estudante")
+    @Query("""
+        select s from SubmissaoModel s
+        where s.atividadeId = :atividadeId
+          and s.versao = (select max(s2.versao) from SubmissaoModel s2
+                          where s2.atividadeId = s.atividadeId
+                            and s2.estudante.id = s.estudante.id)
+        """)
+    List<SubmissaoModel> findUltimasVersoesPorAtividade(@Param("atividadeId") Long atividadeId);
 }

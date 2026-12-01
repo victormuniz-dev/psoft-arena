@@ -172,4 +172,14 @@ public class AtividadeModel {
                 .findFirst()
                 .orElse(null);
     }
+
+    /**
+     * Indica se a atividade já foi encerrada e, portanto, não aceita mais
+     * submissões.
+     *
+     * @return {@code true} se a atividade não estiver aberta.
+     */
+    public boolean estaConcluida() {
+        return this.status != StatusAtividade.ABERTA;
+    }
 }
