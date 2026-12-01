@@ -3,7 +3,11 @@ package br.com.psoft.arena.services.submissao.reprocessamentoSubmissao;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -20,6 +24,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import br.com.psoft.arena.exception.AcessoNegadoException;
@@ -35,6 +40,7 @@ import br.com.psoft.arena.repositories.submissao.SubmissaoRepository;
 import br.com.psoft.arena.services.notificacao.NotificacaoService;
 import br.com.psoft.arena.services.submissao.FilaSubmissao;
 import br.com.psoft.arena.services.submissao.SubmissaoProcessador;
+import br.com.psoft.arena.services.submissao.SubmissaoTransicaoService;
 
 @ExtendWith(MockitoExtension.class)
 public class ReprocessamentoSubmissaoServiceImplTest {
@@ -53,6 +59,9 @@ public class ReprocessamentoSubmissaoServiceImplTest {
 
     @Mock
     private NotificacaoService notificacaoService;
+
+    @Mock
+    private SubmissaoTransicaoService submissaoTransicaoService;
 
     @InjectMocks
     private ReprocessamentoSubmissaoServiceImpl service;
@@ -86,9 +95,7 @@ public class ReprocessamentoSubmissaoServiceImplTest {
     void deveReprocessarSubmissaoComFalha() {
         int historicoAntes = submissao.getHistorico().size();
 
-        when(submissaoRepository.findComHistoricoById(50L)).thenReturn(Optional.of(submissao));
-        when(atividadeRepository.findById(10L)).thenReturn(Optional.of(atividade));
-        when(submissaoRepository.save(any(SubmissaoModel.class))).thenAnswer(inv -> inv.getArgument(0));
+        prepararReprocessamento();
         when(filaSubmissao.reservarDrenagem()).thenReturn(true);
 
         SubmissaoModel resultado = service.reprocessar(1L, 50L);
@@ -102,7 +109,6 @@ public class ReprocessamentoSubmissaoServiceImplTest {
         verify(filaSubmissao).enfileirar(50L);
         verify(submissaoProcessador).processarFila();
         verify(notificacaoService).notificarReprocessamento(submissao);
-    
     }
 
     @Test
@@ -112,26 +118,83 @@ public class ReprocessamentoSubmissaoServiceImplTest {
         submissao.iniciarProcessamento();
         submissao.concluir();
 
-        when(submissaoRepository.findComHistoricoById(50L)).thenReturn(Optional.of(submissao));
-        when(atividadeRepository.findById(10L)).thenReturn(Optional.of(atividade));
+        prepararReprocessamento();
 
         assertThrows(BusinessRuleException.class, () -> service.reprocessar(1L, 50L));
 
         verify(submissaoRepository, never()).save(any());
         verify(filaSubmissao, never()).enfileirar(any());
+        verifyNoInteractions(notificacaoService);
+        verifyNoInteractions(submissaoTransicaoService);
     }
 
     @Test
     @DisplayName("Não deve permitir reprocessamento por professor que não é dono da turma")
     void naoDevePermitirProfessorNaoResponsavel() {
-        when(submissaoRepository.findComHistoricoById(50L)).thenReturn(Optional.of(submissao));
-        when(atividadeRepository.findById(10L)).thenReturn(Optional.of(atividade));
+        prepararReprocessamento();
 
         assertThrows(AcessoNegadoException.class, () -> service.reprocessar(999L, 50L));
 
         verify(submissaoRepository, never()).save(any());
         verify(filaSubmissao, never()).enfileirar(any());
         verifyNoInteractions(notificacaoService);
+        verifyNoInteractions(submissaoTransicaoService);
     }
 
+    @Test
+    @DisplayName("Deve remover da fila, liberar a drenagem e marcar FALHA quando o executor rejeitar a tarefa")
+    void deveRecuperarQuandoExecutorRejeitaATarefa() {
+        prepararReprocessamento();
+        when(filaSubmissao.reservarDrenagem()).thenReturn(true);
+        doThrow(new TaskRejectedException("fila do executor cheia"))
+            .when(submissaoProcessador).processarFila();
+
+        service.reprocessar(1L, 50L);
+
+        verify(filaSubmissao).enfileirar(50L);
+        verify(filaSubmissao).remover(50L);
+        verify(filaSubmissao).liberarDrenagem();
+        verify(submissaoTransicaoService).falhar(eq(50L), contains("fila de processamento"));
+        verify(notificacaoService, never()).notificarReprocessamento(any());
+    }
+
+    @Test
+    @DisplayName("Deve recuperar quando o enfileiramento falhar sem deixar item abandonado")
+    void deveRecuperarQuandoEnfileiramentoFalhar() {
+        prepararReprocessamento();
+        doThrow(new IllegalStateException("fila indisponível"))
+            .when(filaSubmissao).enfileirar(50L);
+
+        service.reprocessar(1L, 50L);
+
+        verify(filaSubmissao, never()).remover(anyLong());
+        verify(filaSubmissao, never()).reservarDrenagem();
+        verify(filaSubmissao, never()).liberarDrenagem();
+        verify(submissaoTransicaoService).falhar(eq(50L), anyString());
+        verify(notificacaoService, never()).notificarReprocessamento(any());
+    }
+
+    @Test
+    @DisplayName("Falha ao notificar não deve desfazer o reprocessamento nem perder o item da fila")
+    void falhaNotificacaoNaoDesfazReprocessamento() {
+        prepararReprocessamento();
+        when(filaSubmissao.reservarDrenagem()).thenReturn(true);
+        doThrow(new RuntimeException("notificação indisponível"))
+            .when(notificacaoService).notificarReprocessamento(any());
+
+        SubmissaoModel resultado = service.reprocessar(1L, 50L);
+
+        assertEquals(StatusSubmissao.EM_FILA, resultado.getStatus());
+        verify(filaSubmissao).enfileirar(50L);
+        verify(submissaoProcessador).processarFila();
+        verify(submissaoTransicaoService, never()).falhar(anyLong(), anyString());
+    }
+
+    private void prepararReprocessamento() {
+        when(submissaoRepository.findComHistoricoByIdParaAtualizacao(50L))
+            .thenReturn(Optional.of(submissao));
+        when(atividadeRepository.findById(10L)).thenReturn(Optional.of(atividade));
+        lenient().when(submissaoRepository.save(any(SubmissaoModel.class)))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+    }
 }
