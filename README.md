@@ -2,97 +2,139 @@
 
 ![Diagrama de classes UML do modelo de domínio](/uml_dominio_arena.png)
 
-*Modelo de domínio (US1 a US10). Atributos e métodos foram deduzidos da especificação.*
-
----
-
 ## Sobre o projeto
 
-O **Arena** (`br.com.psoft.arena`) é uma plataforma em que **professores** cadastram problemas de projeto de software e os disponibilizam em atividades para suas turmas, e **estudantes** submetem soluções em **Java**. Cada submissão é avaliada automaticamente por **análise estática** do código-fonte, feita por um ou mais **LLMs**, a partir dos requisitos do problema e de uma **estratégia de avaliação** definida pelo professor. O resultado é uma nota de 0 a 10, com evidências e justificativa.
+O **PSoft Arena** (`br.com.psoft.arena`) é uma plataforma para submissão e avaliação de soluções de problemas de projeto de software orientado a objetos. O **professor** cadastra problemas, estratégias de avaliação, turmas, atividades e modelos de LLM. Os **estudantes** submetem soluções em **Java** e acompanham o processamento e os resultados das avaliações.
+
+A avaliação é feita automaticamente, **sem executar o código submetido**, por meio de **análise estática** e de **APIs externas de LLM**.
 
 ## Equipe
 
-| US | Responsável |
-|----|-------------|
-| US6 | Matheus Costa Chaves |
-| US7 | Lucas Ricardo Silva |
-| US8 | Mateus Henrique Lima Arruda |
-| US9 | Erick Henrique Amorim da Silva |
-| US10 | João Victor Muniz Cabral |
+| US | Funcionalidade | Responsável |
+|----|----------------|-------------|
+| US6 | Criação de atividades | Matheus Costa Chaves |
+| US7 | Consulta de atividades | Lucas Ricardo Silva |
+| US8 | Submissão de soluções | Mateus Henrique Lima Arruda |
+| US9 | Acompanhamento da submissão | Erick Henrique Amorim da Silva |
+| US10 | Avaliação da solução | João Victor Muniz Cabral |
+| US11 | Consulta do resultado da avaliação | Matheus Costa Chaves |
+| US12 | Reprocessamento de submissões | Lucas Ricardo Silva |
+| US13 | Histórico de submissões | Mateus Henrique Lima Arruda |
+| US14 | Consulta das submissões de uma atividade | Erick Henrique Amorim da Silva |
+| US15 | Desempenho em uma atividade | João Victor Muniz Cabral |
 
-As US1 a US5 já estavam concluídas quando as US6 a US10 foram iniciadas.
+As US1 a US5 (problemas, estudantes, estratégias, turmas e associação de estudantes às turmas) já estavam concluídas quando as US6 a US15 foram desenvolvidas.
 
 ## Funcionalidades por User Story
 
-### US1 – Cadastro de Problemas
-- Problema com título, descrição, requisitos funcionais, requisitos de projeto e status.
-- Criado com status **Ativo**; o professor pode consultar, editar e desativar (**Inativo**).
-- Problemas inativos não podem ser associados a novas atividades.
-- Só é possível remover um problema que nunca foi usado em uma atividade.
+### Cadastros e organização (US1 a US5)
 
-### US2 – Cadastro de Estudantes
-- Estudante com nome, matrícula e e-mail; a **matrícula** identifica o estudante de forma única.
-- O professor cria, consulta e edita estudantes.
+#### US1 – Cadastro de Problemas
 
-### US3 – Cadastro de Estratégias de Avaliação
-- Tipos: **Code Smells**; **Baixo Acoplamento, Alta Coesão e Princípios**; **Aplicação de Padrões de Projeto**.
-- Cada estratégia tem nome, tipo, descrição e **prompt de avaliação**, que o professor define e altera.
-- Podem existir várias estratégias do mesmo tipo, e uma estratégia pode ser usada em várias atividades.
+O professor cadastra problemas de projeto de software para disponibilizá-los depois em atividades para as suas turmas.
 
-### US4 – Cadastro de Turmas
-- Turma com nome, código, período letivo, professor responsável e status.
-- Criada como **Ativa**; ao ser encerrada vira **Encerrada**, continua disponível para consulta do histórico e não recebe novos estudantes nem novas atividades.
+- Campos mínimos: título, descrição, requisitos funcionais, requisitos de projeto e status.
+- O problema é criado com status **Ativo**.
+- O professor pode consultar e editar problemas.
+- O professor pode **desativar** um problema, que passa ao status **Inativo**; problemas inativos não podem ser associados a novas atividades.
+- Só é possível **remover** um problema que ainda não foi usado em nenhuma atividade; problemas já utilizados não podem ser removidos.
 
-### US5 – Associação de Estudantes às Turmas
-- O professor adiciona e remove estudantes de uma turma (relação muitos-para-muitos, sem associações duplicadas).
-- Somente turmas ativas recebem novas associações.
-- Apenas estudantes associados à turma participam das atividades dela.
+#### US2 – Cadastro de Estudantes
 
-### US6 – Criação de Atividades
-- Atividade associada a uma **turma ativa**, um **problema ativo**, **uma** estratégia de avaliação e um **LLM padrão**.
-- O LLM é configurado com nome do modelo, URL da API (APIs públicas do Grok) e chave de acesso **armazenada de forma segura**.
-- Atividade com título, descrição, prazo e status; criada como **Aberta** (aceita submissões).
-- Ao ser encerrada, deixa de aceitar submissões (status final: *Concluída* na especificação, `ENCERRADA` no enum `StatusAtividade`).
+O professor cadastra estudantes para que eles possam participar das atividades da plataforma.
 
-### US7 – Consulta de Atividades
-- O estudante vê apenas atividades das turmas das quais participa, com título, turma, problema, descrição, requisitos funcionais e de projeto, estratégia, prazo e status.
-- Atividades concluídas continuam consultáveis, mas não aceitam novas submissões.
+- Campos mínimos: nome, matrícula e e-mail.
+- A **matrícula** identifica o estudante de forma única.
+- O professor pode criar, consultar e editar estudantes.
 
-### US8 – Submissão de Soluções
-- Solução enviada em **Java**, associada ao estudante, à atividade, à data/hora e ao código-fonte.
-- Várias submissões por atividade são permitidas; cada nova é uma **nova versão**.
-- Só estudantes da turma da atividade submetem, e só em atividades abertas.
-- Após o envio, a submissão fica com status **Submetida** e o estudante é informado do recebimento.
+#### US3 – Cadastro de Estratégias de Avaliação
 
-### US9 – Acompanhamento da Submissão
-- Estados: **Submetida → Em fila → Processando → Concluída** ou **Falha**.
-- O estudante consulta o estado atual das suas submissões.
-- Todo o histórico de mudanças de estado é registrado, e cada mudança gera uma notificação ao estudante (impressa no terminal).
-- O processamento é **assíncrono**, por meio de uma **fila centralizada**.
+O professor cadastra estratégias de avaliação para definir diferentes formas de analisar as soluções submetidas.
 
-### US10 – Avaliação da Solução
-- Cada submissão tem **uma única avaliação final**, baseada nos requisitos funcionais e de projeto do problema e na estratégia da atividade.
-- A avaliação é feita por **análise estática**, sem executar o código, usando o prompt definido na estratégia.
-- Com múltiplos LLMs, todos avaliam a mesma submissão com as mesmas informações; o resultado de cada modelo é registrado e compõe a avaliação final.
-- A avaliação concluída produz **nota de 0 a 10**, **evidências** e **justificativa**.
-- Resulta em **Falha** quando não é possível concluir: um LLM não responde, a API retorna erro, há falha de comunicação ou qualquer erro que impeça um resultado válido de algum modelo.
+- Tipos de estratégia: **Code Smells**; **Baixo Acoplamento, Alta Coesão e Princípios** (programe para uma interface e use herança com moderação); e **Aplicação de Padrões de Projeto**.
+- Campos: nome, tipo, descrição e **prompt de avaliação**, que orienta a avaliação feita pela estratégia.
+- O professor pode definir e alterar o prompt de cada estratégia.
+- Podem existir várias estratégias do mesmo tipo, com prompts diferentes, e uma mesma estratégia pode ser usada em várias atividades.
+
+#### US4 – Cadastro de Turmas
+
+O professor cadastra turmas para organizar os estudantes que participarão das atividades.
+
+- Campos mínimos: nome, código, período letivo, professor responsável e status.
+- A turma é criada com status **Ativa**.
+- O professor pode consultar e editar as suas turmas.
+- O professor pode **encerrar** uma turma, que passa ao status **Encerrada**; turmas encerradas continuam disponíveis para consulta do histórico, mas não recebem novas associações de estudantes nem novas atividades.
+
+#### US5 – Associação de Estudantes às Turmas
+
+O professor associa estudantes às suas turmas para definir quem poderá participar das atividades.
+
+- O professor pode adicionar e remover estudantes de uma turma.
+- Somente turmas **ativas** recebem novas associações.
+- Um estudante pode participar de várias turmas, e uma turma pode ter vários estudantes (relação muitos-para-muitos).
+- A mesma associação entre estudante e turma não pode se repetir.
+- Apenas estudantes associados à turma podem participar das atividades dela.
+
+### Atividades e submissões (US6 a US9)
+
+- **US6 – Criação de atividades:** associada a uma **turma ativa**, um **problema ativo**, **uma** estratégia e um **LLM padrão** (nome do modelo, URL da API e chave armazenada de forma segura). Tem título, descrição, prazo e status; criada como **Aberta** e, ao ser encerrada, passa a **Concluída** e deixa de aceitar submissões.
+- **US7 – Consulta de atividades:** o estudante vê apenas as atividades das turmas em que está, com título, turma, problema, descrição, requisitos, estratégia, prazo e status. Atividades concluídas continuam consultáveis.
+- **US8 – Submissão de soluções:** código em **Java**, associado ao estudante, à atividade e à data e hora. Cada nova submissão é uma **nova versão**; só estudantes da turma submetem, e só em atividades abertas. A submissão nasce como **Submetida** e o estudante é informado do recebimento.
+- **US9 – Acompanhamento da submissão:** estados **Submetida → Em fila → Processando → Concluída** ou **Falha**, com consulta do estado atual, **histórico de mudanças de estado** e **notificação** a cada mudança (impressa no terminal). O processamento é **assíncrono**, por uma **fila centralizada**.
+
+### Avaliação e resultados (US10 e US11)
+
+- **US10 – Avaliação da solução:** uma única avaliação final por submissão, baseada nos requisitos funcionais e de projeto do problema e no prompt da estratégia, por **análise estática**. Com múltiplos LLMs, todos avaliam a mesma submissão; o resultado de cada modelo é registrado e compõe a avaliação final. A avaliação concluída traz **nota de 0 a 10**, **evidências** e **justificativa**, e resulta em **Falha** se algum modelo não responder, a API retornar erro, houver falha de comunicação ou qualquer erro impedir um resultado válido.
+- **US11 – Consulta do resultado da avaliação:** o estudante vê **nota, justificativa, evidências e situação** apenas das próprias submissões, associadas à submissão correspondente e **somente após a conclusão da avaliação**. Ele é **notificado** quando o resultado fica disponível.
+
+### Reprocessamento, histórico e acompanhamento do professor (US12 a US15)
+
+- **US12 – Reprocessamento de submissões:** o professor reprocessa **somente submissões em Falha**, com o **mesmo código-fonte**, **sem criar nova submissão**. A submissão volta ao estado **Em fila**, o histórico das tentativas é preservado e as novas mudanças de estado geram notificações ao estudante.
+- **US13 – Histórico de submissões:** o estudante consulta, só das próprias submissões, atividade, turma, data e hora, versão, status e nota (quando disponível), da mais recente para a mais antiga, e os detalhes de uma submissão específica. O histórico não se perde quando uma nova versão é enviada.
+- **US14 – Submissões de uma atividade:** o professor vê as submissões dos estudantes da turma da atividade (estudante, data e hora, versão, status e nota), com **filtro por status** e detalhes e resultado de cada uma. Não acessa atividades de turmas pelas quais não é responsável.
+- **US15 – Desempenho em uma atividade:** disponível **somente para atividades concluídas**. O resumo traz quantidade de estudantes, quantos submeteram, avaliações concluídas, **média, maior e menor nota**; também há a lista individual e o detalhe (nota e resultado da avaliação) de cada estudante.
+
+## Endpoints informados pelo grupo
+
+| Método | Rota | US | Descrição |
+|--------|------|----|-----------|
+| GET | `/submissoes/{id}/avaliacao` | US10 | Avaliação de uma submissão |
+| GET | `/estudantes/{estudanteId}/historico-submissoes` | US13 | Histórico do estudante, da mais recente para a mais antiga |
+| GET | `/estudantes/{estudanteId}/historico-submissoes/{submissaoId}` | US13 | Detalhe de uma submissão |
+| GET | `/atividades/{id}/desempenho` | US15 | Resumo do desempenho da turma |
+| GET | `/atividades/{id}/desempenho/estudantes` | US15 | Lista individual de desempenho |
+| GET | `/atividades/{id}/desempenho/estudantes/{estudanteId}` | US15 | Nota e resultado de um estudante |
 
 ## Decisões de projeto
 
-- **Padrão State** para o ciclo de vida da submissão: `EstadoSubmissao` e suas implementações (`EstadoSubmetida`, `EstadoEmFila`, `EstadoProcessando`, `EstadoConcluida`, `EstadoFalha`), criadas por `EstadoSubmissaoFactory`.
-- **Processamento assíncrono** com fila centralizada: `FilaSubmissao`, `SubmissaoProcessador` e `AsyncConfig`; as transições e o histórico ficam em `SubmissaoTransicaoService`.
-- **Validação por interfaces**: `ValidadorSubmissao` e `ValidadorCodigoFonte` (com a implementação para Java), o que permite trocar ou estender as regras.
-- **Cliente de LLM abstraído** por `LLMClient`, com `GrokClient` como implementação HTTP; `PromptBuilder` monta o prompt e `CalculadoraNotaFinal` compõe a nota final a partir dos resultados dos modelos.
-- **Exceções de avaliação** com base em `AvaliacaoFalhaException` (`LLMIndisponivelException` e `RespostaLLMInvalidaException`), que levam a submissão ao estado **Falha**.
-- **Segurança da chave de API** dos LLMs tratada por `CriptografiaService`.
-- Arquitetura em camadas: `Controller → Service → Repository`, com DTOs de entrada e saída e classes `Model` para o domínio.
+- **Padrão State** para o ciclo de vida da submissão (`EstadoSubmissao` e suas implementações), criadas por `EstadoSubmissaoFactory`. O reprocessamento da US12 usa esse mesmo mecanismo: de `EstadoFalha`, a submissão retorna a **Em fila**.
+- **Processamento assíncrono** com fila centralizada (`FilaSubmissao`, `SubmissaoProcessador` e `AsyncConfig`); transições e histórico ficam em `SubmissaoTransicaoService` e `HistoricoStatusSubmissao`.
+- **Notificações persistidas** em `Notificacao`, ligadas ao estudante e à submissão, geradas nas mudanças de estado (US9, US12) e quando o resultado fica disponível (US11).
+- **Validação por interfaces** (`ValidadorSubmissao` e `ValidadorCodigoFonte`, com a implementação para Java), que permitem trocar ou estender as regras.
+- **Cliente de LLM abstraído** por `LLMClient` (`GrokClient` como implementação HTTP), com `PromptBuilder` e `CalculadoraNotaFinal`; a chave de API é tratada por `CriptografiaService`.
+- **Exceções de avaliação** baseadas em `AvaliacaoFalhaException`, que levam a submissão ao estado **Falha**; o acesso indevido do professor gera `AcessoNegadoException`, e o `GlobalExceptionHandler` converte as exceções de negócio em respostas HTTP (404 e 422, entre outras).
+- **Consultas em lote** nos repositórios (histórico, últimas versões por atividade, avaliações por submissão e turma com estudantes) para evitar o problema N+1.
+- **Desempenho (US15):** vale a **última versão** de cada estudante; média, maior e menor nota consideram só avaliações concluídas e ficam **nulas** (não zero) quando não há nenhuma. As notas usam `BigDecimal` com 2 casas decimais, calculadas por `CalculadoraEstatisticasDesempenho`.
+- **Arquitetura em camadas:** `Controller → Service → Repository`, com DTOs de entrada e saída, classes `Model` para o domínio e padrão de interface com `Impl` nos serviços de consulta.
 
 ## Tecnologias
 
-- Java
-- Spring Boot e JPA/Hibernate (entidades, repositórios e injeção de dependência)
+- Java e Spring Boot 4
+- Spring Data JPA / Hibernate e Lombok
+- Maven
 - API pública do Grok para a avaliação por LLM
+- JUnit, Mockito e Spring Boot Test (testes unitários, de camada web e de integração)
 
 ## Como executar
 
-> Preencher com os comandos de build, configuração e execução usados pelo grupo.
+Pré-requisitos: JDK 17 ou superior e Maven.
+
+```bash
+# executar os testes
+mvn test
+
+# subir a aplicação
+mvn spring-boot:run
+```
+
+O modelo de LLM e a chave de API são cadastrados pelo professor em cada atividade (US6), então não há chave global para configurar.
