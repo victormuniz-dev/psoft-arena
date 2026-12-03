@@ -110,7 +110,6 @@ O professor associa estudantes às suas turmas para definir quem poderá partici
 - **Padrão State** para o ciclo de vida da submissão (`EstadoSubmissao` e suas implementações), criadas por `EstadoSubmissaoFactory`. O reprocessamento da US12 usa esse mesmo mecanismo: de `EstadoFalha`, a submissão retorna a **Em fila**.
 - **Processamento assíncrono** com fila centralizada (`FilaSubmissao`, `SubmissaoProcessador` e `AsyncConfig`); transições e histórico ficam em `SubmissaoTransicaoService` e `HistoricoStatusSubmissao`.
 - **Notificações persistidas** em `Notificacao`, ligadas ao estudante e à submissão, geradas nas mudanças de estado (US9, US12) e quando o resultado fica disponível (US11).
-- **Validação por interfaces** (`ValidadorSubmissao` e `ValidadorCodigoFonte`, com a implementação para Java), que permitem trocar ou estender as regras.
 - **Cliente de LLM abstraído** por `LLMClient` (`GrokClient` como implementação HTTP), com `PromptBuilder` e `CalculadoraNotaFinal`; a chave de API é tratada por `CriptografiaService`.
 - **Exceções de avaliação** baseadas em `AvaliacaoFalhaException`, que levam a submissão ao estado **Falha**; o acesso indevido do professor gera `AcessoNegadoException`, e o `GlobalExceptionHandler` converte as exceções de negócio em respostas HTTP (404 e 422, entre outras).
 - **Consultas em lote** nos repositórios (histórico, últimas versões por atividade, avaliações por submissão e turma com estudantes) para evitar o problema N+1.
