@@ -49,4 +49,20 @@ public interface TurmaRepository extends JpaRepository<TurmaModel, Long> {
      */
     @Query("select t from TurmaModel t left join fetch t.estudantes where t.id = :id")
     Optional<TurmaModel> buscarComEstudantes(@Param("id") Long id);
+
+    /**
+     * Verifica, sem carregar a coleção de estudantes, se um estudante está
+     * matriculado em uma turma.
+     *
+     * @param turmaId     identificador da turma.
+     * @param estudanteId identificador do estudante.
+     * @return {@code true} se o estudante pertencer à turma.
+     */
+    @Query("""
+        select count(t) > 0 from TurmaModel t join t.estudantes e
+        where t.id = :turmaId and e.id = :estudanteId
+        """)
+    boolean existeEstudanteNaTurma(
+            @Param("turmaId") Long turmaId,
+            @Param("estudanteId") Long estudanteId);
 }

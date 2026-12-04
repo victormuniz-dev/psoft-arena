@@ -1,5 +1,6 @@
 package br.com.psoft.arena.repositories.submissao;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -85,4 +86,30 @@ public interface SubmissaoRepository extends JpaRepository<SubmissaoModel, Long>
                             and s2.estudante.id = s.estudante.id)
         """)
     List<SubmissaoModel> findUltimasVersoesPorAtividade(@Param("atividadeId") Long atividadeId);
+
+    /**
+     * Carrega, em uma única consulta, o resumo das submissões de um estudante
+     * nas atividades informadas, da maior para a menor versão dentro de cada
+     * atividade.
+     *
+     * <p>Usada pela consulta de desempenho do estudante na turma (US16) para
+     * contar as submissões e identificar a última versão sem uma consulta por
+     * atividade. A consulta seleciona apenas identificador, atividade, versão e
+     * status; o campo {@code codigoFonte} ({@code @Lob}) não é carregado.
+     *
+     * @param estudanteId  identificador do estudante.
+     * @param atividadeIds identificadores das atividades da turma.
+     * @return resumo das submissões do estudante nas atividades informadas.
+     */
+    @Query("""
+        select s.id as id, s.atividadeId as atividadeId, s.versao as versao, s.status as status
+        from SubmissaoModel s
+        where s.estudante.id = :estudanteId
+          and s.atividadeId in :atividadeIds
+        order by s.atividadeId asc, s.versao desc
+        """)
+    List<SubmissaoResumoProjection> findByEstudanteIdAndAtividadeIdInOrderByAtividadeIdAscVersaoDesc(
+        @Param("estudanteId") Long estudanteId,
+        @Param("atividadeIds") Collection<Long> atividadeIds
+    );
 }
