@@ -15,7 +15,13 @@ public interface NotificacaoRepository
 
     boolean existsBySubmissaoId(Long submissaoId);
 
-    Optional<NotificacaoModel> findBySubmissaoId(Long submissaoId);
+    boolean existsByEventoId(String eventoId);
+
+    Optional<NotificacaoModel> findByEventoId(String eventoId);
+
+    List<NotificacaoModel> findBySubmissaoIdOrderByDataHoraAscIdAsc(
+        Long submissaoId
+    );
 
     @EntityGraph(attributePaths = "submissao")
     List<NotificacaoModel> findByEstudanteIdOrderByDataHoraDesc(Long estudanteId);

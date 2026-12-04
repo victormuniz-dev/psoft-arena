@@ -1,6 +1,7 @@
 package br.com.psoft.arena.repositories.turma;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -38,4 +39,14 @@ public interface TurmaRepository extends JpaRepository<TurmaModel, Long> {
      */
     @Query("SELECT DISTINCT t FROM TurmaModel t JOIN t.estudantes e WHERE e.id = :estudanteId")
     List<TurmaModel> findAllByEstudanteId(@Param("estudanteId") Long estudanteId);
+
+    /**
+     * Busca uma turma carregando antecipadamente seus estudantes, para evitar
+     * consultas adicionais ao montar o desempenho de uma atividade.
+     *
+     * @param id identificador da turma.
+     * @return a turma com a coleção de estudantes inicializada, se existir.
+     */
+    @Query("select t from TurmaModel t left join fetch t.estudantes where t.id = :id")
+    Optional<TurmaModel> buscarComEstudantes(@Param("id") Long id);
 }

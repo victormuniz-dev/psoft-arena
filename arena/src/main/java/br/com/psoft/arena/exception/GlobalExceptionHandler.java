@@ -25,6 +25,17 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Trata exceções do tipo {@link AcessoNegadoException}.
+     *
+     * @param e A exceção capturada contendo o motivo da recusa de acesso.
+     * @return Um {@link ResponseEntity} com status HTTP 403 (Forbidden) e a mensagem de erro.
+     */
+    @ExceptionHandler(AcessoNegadoException.class)
+    public ResponseEntity<String> handleAcessoNegado(AcessoNegadoException e) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(e.getMessage());
+    }
+
+    /**
      * Trata exceções do tipo {@link BusinessRuleException}.
      * 
      * @param e A exceção capturada contendo a regra de negócio violada.
