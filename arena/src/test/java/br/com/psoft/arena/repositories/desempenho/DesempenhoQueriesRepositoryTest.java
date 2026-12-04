@@ -2,6 +2,7 @@ package br.com.psoft.arena.repositories.desempenho;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.lang.reflect.Modifier;
 import java.math.BigDecimal;
@@ -19,6 +20,7 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.util.ReflectionUtils;
 
@@ -31,22 +33,27 @@ import br.com.psoft.arena.models.problema.ProblemaModel;
 import br.com.psoft.arena.models.professor.ProfessorModel;
 import br.com.psoft.arena.models.submissao.SubmissaoModel;
 import br.com.psoft.arena.models.turma.TurmaModel;
+import br.com.psoft.arena.repositories.avaliacao.AvaliacaoNotaProjection;
 import br.com.psoft.arena.repositories.avaliacao.AvaliacaoRepository;
 import br.com.psoft.arena.repositories.submissao.SubmissaoRepository;
+import br.com.psoft.arena.repositories.submissao.SubmissaoResumoProjection;
 import br.com.psoft.arena.repositories.turma.TurmaRepository;
 
 /**
- * Testes de integração (com banco em memória) das consultas criadas para a US15:
- * {@code SubmissaoRepository#findUltimasVersoesPorAtividade},
+ * Testes de integração (com banco em memória) das consultas das US15 e US16.
+ *
+ * <p>Da US15: {@code SubmissaoRepository#findUltimasVersoesPorAtividade},
  * {@code AvaliacaoRepository#findBySubmissaoIdIn} e
- * {@code TurmaRepository#buscarComEstudantes}.
+ * {@code TurmaRepository#buscarComEstudantes}. Da US16, as versões em projeção
+ * usadas pelo desempenho do estudante e a unicidade de versão por estudante e
+ * atividade.
  *
  * <p>As entidades são montadas por reflexão (ver {@link #persistir}) para que o
  * teste não dependa de construtores e setters. Cada teste roda em uma transação
  * que é desfeita ao final.
  */
 @DataJpaTest
-@DisplayName("Queries da US15")
+@DisplayName("Queries de desempenho das US15 e US16")
 class DesempenhoQueriesRepositoryTest {
 
     private static int sequencia = 0;
@@ -132,6 +139,23 @@ class DesempenhoQueriesRepositoryTest {
                     .extracting(a -> a.getSubmissao().getId())
                     .containsExactly(s1.getId());
         }
+
+        @Test
+        @DisplayName("projeção retorna apenas submissão e nota das avaliações informadas")
+        void projecaoApenasSubmissaoENota() {
+            AtividadeModel atividade = novaAtividade();
+            SubmissaoModel s1 = novaSubmissao(novoEstudante("Ana", "111"), atividade, 1);
+            SubmissaoModel s2 = novaSubmissao(novoEstudante("Bruno", "222"), atividade, 1);
+            novaAvaliacao(s1, "8.00");
+            novaAvaliacao(s2, "6.00");
+
+            List<AvaliacaoNotaProjection> resultado =
+                    avaliacaoRepository.findNotasBySubmissaoIdIn(List.of(s1.getId()));
+
+            assertThat(resultado).hasSize(1);
+            assertThat(resultado.get(0).getSubmissaoId()).isEqualTo(s1.getId());
+            assertThat(resultado.get(0).getNota()).isEqualByComparingTo("8.0");
+        }
     }
 
     // ------------------------------------------------------------------
@@ -171,6 +195,116 @@ class DesempenhoQueriesRepositoryTest {
         @DisplayName("turma inexistente retorna Optional vazio")
         void turmaInexistente() {
             assertThat(turmaRepository.buscarComEstudantes(-1L)).isEmpty();
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // SubmissaoRepository#findByEstudanteIdAndAtividadeIdIn...
+    // ------------------------------------------------------------------
+
+    @Nested
+    @DisplayName("SubmissaoRepository.findByEstudanteIdAndAtividadeIdIn...")
+    class SubmissoesDoEstudanteEmLote {
+
+        @Test
+        @DisplayName("traz só as submissões do estudante nas atividades informadas, da maior versão para a menor")
+        void apenasEstudanteEAtividadesInformados() {
+            AtividadeModel atividadeA = novaAtividade();
+            AtividadeModel atividadeB = novaAtividade();
+            AtividadeModel outraAtividade = novaAtividade();
+            EstudanteModel ana = novoEstudante("Ana", "111");
+            EstudanteModel bruno = novoEstudante("Bruno", "222");
+
+            novaSubmissao(ana, atividadeA, 1);
+            novaSubmissao(ana, atividadeA, 3);
+            novaSubmissao(ana, atividadeA, 2);
+            novaSubmissao(ana, atividadeB, 1);
+            novaSubmissao(ana, outraAtividade, 1);
+            novaSubmissao(bruno, atividadeA, 1);
+
+            List<SubmissaoResumoProjection> resultado = submissaoRepository
+                    .findByEstudanteIdAndAtividadeIdInOrderByAtividadeIdAscVersaoDesc(
+                            ana.getId(), List.of(atividadeA.getId(), atividadeB.getId()));
+
+            assertThat(resultado)
+                    .extracting(SubmissaoResumoProjection::getAtividadeId, SubmissaoResumoProjection::getVersao)
+                    .containsExactly(
+                            tuple(atividadeA.getId(), 3),
+                            tuple(atividadeA.getId(), 2),
+                            tuple(atividadeA.getId(), 1),
+                            tuple(atividadeB.getId(), 1));
+        }
+
+        @Test
+        @DisplayName("estudante sem submissões nas atividades retorna lista vazia")
+        void semSubmissoes() {
+            AtividadeModel atividade = novaAtividade();
+            EstudanteModel ana = novoEstudante("Ana", "111");
+
+            assertThat(submissaoRepository
+                    .findByEstudanteIdAndAtividadeIdInOrderByAtividadeIdAscVersaoDesc(
+                            ana.getId(), List.of(atividade.getId())))
+                    .isEmpty();
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // TurmaRepository#existeEstudanteNaTurma
+    // ------------------------------------------------------------------
+
+    @Nested
+    @DisplayName("TurmaRepository.existeEstudanteNaTurma")
+    class EstudanteNaTurma {
+
+        @Test
+        @DisplayName("identifica corretamente quem está e quem não está na turma")
+        void verificaVinculo() {
+            EstudanteModel ana = novoEstudante("Ana", "111");
+            EstudanteModel fora = novoEstudante("Fora", "222");
+            TurmaModel turma = novaTurmaComEstudantes(ana);
+
+            assertThat(turmaRepository.existeEstudanteNaTurma(turma.getId(), ana.getId())).isTrue();
+            assertThat(turmaRepository.existeEstudanteNaTurma(turma.getId(), fora.getId())).isFalse();
+            assertThat(turmaRepository.existeEstudanteNaTurma(-1L, ana.getId())).isFalse();
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Constraint de versão
+    // ------------------------------------------------------------------
+
+    @Nested
+    @DisplayName("Constraint uk_submissao_estudante_atividade_versao")
+    class UnicidadeDeVersao {
+
+        @Test
+        @DisplayName("impede duas submissões com a mesma versão para o mesmo estudante e atividade")
+        void impedeVersaoDuplicada() {
+            AtividadeModel atividade = novaAtividade();
+            EstudanteModel ana = novoEstudante("Ana", "111");
+            novaSubmissao(ana, atividade, 1);
+
+            SubmissaoModel duplicada = montar(SubmissaoModel.class,
+                    "estudante", ana, "atividadeId", atividade.getId(), "versao", 1);
+
+            assertThrows(DataIntegrityViolationException.class,
+                    () -> submissaoRepository.saveAndFlush(duplicada));
+        }
+
+        @Test
+        @DisplayName("permite a mesma versão em atividades diferentes")
+        void permiteMesmaVersaoEmAtividadesDiferentes() {
+            AtividadeModel atividadeA = novaAtividade();
+            AtividadeModel atividadeB = novaAtividade();
+            EstudanteModel ana = novoEstudante("Ana", "111");
+
+            novaSubmissao(ana, atividadeA, 1);
+            novaSubmissao(ana, atividadeB, 1);
+
+            assertThat(submissaoRepository
+                    .findByEstudanteIdAndAtividadeIdInOrderByAtividadeIdAscVersaoDesc(
+                            ana.getId(), List.of(atividadeA.getId(), atividadeB.getId())))
+                    .hasSize(2);
         }
     }
 
@@ -218,12 +352,16 @@ class DesempenhoQueriesRepositoryTest {
      * (pares nome/valor), completa os demais campos obrigatórios e persiste.
      */
     private <T> T persistir(Class<T> tipo, Object... camposEValores) {
+        return em.persistAndFlush(montar(tipo, camposEValores));
+    }
+
+    private <T> T montar(Class<T> tipo, Object... camposEValores) {
         T entidade = BeanUtils.instantiateClass(tipo);
         for (int i = 0; i < camposEValores.length; i += 2) {
             ReflectionTestUtils.setField(entidade, (String) camposEValores[i], camposEValores[i + 1]);
         }
         completar(entidade);
-        return em.persistAndFlush(entidade);
+        return entidade;
     }
 
     /** Preenche com valores válidos os campos nulos de texto, enum e data. */
