@@ -1,2 +1,9 @@
 **/target/
 /psoft-arena/
+# Artefatos locais de build (Maven wrapper e repositório local)
+arena/.m2repo/
+arena/.mvn-home/
+arena/spec.txt
+# Resíduos do Maven Wrapper (distributionType=only-script não usa o jar)
+arena/.mvn/wrapper/maven-wrapper.jar
+arena/mvnw.cmd
