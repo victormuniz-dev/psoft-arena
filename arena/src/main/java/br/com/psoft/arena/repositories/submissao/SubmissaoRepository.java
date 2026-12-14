@@ -112,4 +112,27 @@ public interface SubmissaoRepository extends JpaRepository<SubmissaoModel, Long>
         @Param("estudanteId") Long estudanteId,
         @Param("atividadeIds") Collection<Long> atividadeIds
     );
+
+    /**
+     * Carrega, em uma única consulta, o resumo de todas as submissões das
+     * atividades informadas, para a exportação de resultados (US20).
+     *
+     * <p>A ordenação por atividade, estudante e, dentro dele, da maior para a
+     * menor versão faz da primeira submissão de cada par estudante/atividade a
+     * última versão, e o tamanho do grupo é a quantidade de submissões. O
+     * {@code codigoFonte} ({@code @Lob}) não é carregado.
+     *
+     * @param atividadeIds identificadores das atividades.
+     * @return resumo das submissões, ordenado por atividade, estudante e versão decrescente.
+     */
+    @Query("""
+        select s.id as id, s.estudante.id as estudanteId, s.atividadeId as atividadeId,
+               s.versao as versao, s.dataHoraSubmissao as dataHoraSubmissao, s.status as status
+        from SubmissaoModel s
+        where s.atividadeId in :atividadeIds
+        order by s.atividadeId asc, s.estudante.id asc, s.versao desc
+        """)
+    List<SubmissaoExportacaoProjection> findResumosParaExportacao(
+        @Param("atividadeIds") Collection<Long> atividadeIds
+    );
 }
