@@ -4,6 +4,8 @@
 
 *Modelo de domínio (US1 a US10). Atributos e métodos foram deduzidos da especificação.*
 
+[US18 — endpoints, extensão do diagrama de domínio e roteiro de teste](docs/US18.md)
+
 ---
 
 ## Sobre o projeto

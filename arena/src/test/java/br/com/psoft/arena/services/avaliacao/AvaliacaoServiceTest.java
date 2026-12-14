@@ -16,6 +16,10 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import br.com.psoft.arena.models.llm.TentativaLlmModel;
+import br.com.psoft.arena.models.llm.TipoFalhaLlm;
+import br.com.psoft.arena.services.llm.RegistroTentativaLlmService;
+import org.mockito.Captor;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,6 +54,8 @@ class AvaliacaoServiceTest {
     @Mock private AvaliacaoRepository avaliacaoRepository;
     @Mock private PromptBuilder promptBuilder;
     @Mock private LLMClient llmClient;
+    @Mock private RegistroTentativaLlmService registro;
+    @Captor private ArgumentCaptor<List<TentativaLlmModel>> rodada;
 
     private AvaliacaoService service;
 
@@ -61,7 +67,7 @@ class AvaliacaoServiceTest {
                 avaliacaoRepository,
                 promptBuilder,
                 llmClient,
-                new CalculadoraNotaFinal());
+                new CalculadoraNotaFinal(), registro);
 
         // save devolve o próprio objeto salvo
         lenient().when(avaliacaoRepository.save(any(AvaliacaoModel.class)))
@@ -97,6 +103,25 @@ class AvaliacaoServiceTest {
     }
 
     // ---------- idempotência ----------
+
+    @Test
+    void registraTodasAsFalhasSemRepassarDadosDoProvedor() {
+        var primeiro = llm("primeiro");
+        var segundo = llm("segundo");
+        var terceiro = llm("terceiro");
+        var submissao = submissaoComLlms(List.of(primeiro, segundo, terceiro));
+        when(promptBuilder.montar(eq(submissao), any())).thenReturn(PROMPT);
+        when(llmClient.avaliar(primeiro, PROMPT)).thenReturn(null);
+        when(llmClient.avaliar(segundo, PROMPT)).thenReturn(resposta(Double.NaN, "e", "j"));
+        when(llmClient.avaliar(terceiro, PROMPT)).thenThrow(new IllegalStateException("credencial-ficticia"));
+
+        var erro = assertThrows(AvaliacaoFalhaException.class, () -> service.avaliar(SUBMISSAO_ID));
+        org.assertj.core.api.Assertions.assertThat(erro).hasNoCause().hasMessageNotContaining("credencial-ficticia");
+        verify(registro).registrar(rodada.capture());
+        org.assertj.core.api.Assertions.assertThat(rodada.getValue()).extracting(TentativaLlmModel::getTipoFalha)
+                .containsExactly(TipoFalhaLlm.SEM_RESPOSTA, TipoFalhaLlm.RESPOSTA_INVALIDA, TipoFalhaLlm.OUTRO);
+        verify(avaliacaoRepository, never()).save(any());
+    }
 
     @Test
     void deveDevolverAvaliacaoExistenteSemChamarLlm() {

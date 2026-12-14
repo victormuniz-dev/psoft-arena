@@ -13,6 +13,7 @@ import br.com.psoft.arena.exception.ResourceNotFoundException;
 import br.com.psoft.arena.models.atividade.AtividadeModel;
 import br.com.psoft.arena.models.estrategia.EstrategiaAvaliacaoModel;
 import br.com.psoft.arena.models.llm.ConfiguracaoLlmModel;
+import br.com.psoft.arena.models.llm.UrlApiLlm;
 import br.com.psoft.arena.models.problema.ProblemaModel;
 import br.com.psoft.arena.models.turma.StatusTurma;
 import br.com.psoft.arena.models.turma.TurmaModel;
@@ -85,10 +86,14 @@ public class AtividadeService {
         atividade.definirProblema(problema);
         atividade.definirEstrategia(estrategia);
 
+        String chaveCifrada = criptografiaService.criptografar(configuracaoLlm.getChaveApi());
+        if (chaveCifrada.length() > 2048) {
+            throw new BusinessRuleException("A chave excede o tamanho permitido");
+        }
         ConfiguracaoLlmModel configuracao = new ConfiguracaoLlmModel(
                 configuracaoLlm.getNomeModelo().trim(),
                 configuracaoLlm.getUrlApi().trim(),
-                criptografiaService.criptografar(configuracaoLlm.getChaveApi()),
+                chaveCifrada,
                 true);
         atividade.adicionarConfiguracaoLlm(configuracao);
 
@@ -181,6 +186,12 @@ public class AtividadeService {
         }
         if (configuracaoLlm.getChaveApi() == null || configuracaoLlm.getChaveApi().isBlank()) {
             throw new BusinessRuleException("A chave da API é obrigatória");
+        }
+        try {
+            UrlApiLlm.validarCamposPublicos(configuracaoLlm.getNomeModelo(),
+                    configuracaoLlm.getUrlApi(), configuracaoLlm.getChaveApi());
+        } catch (IllegalArgumentException e) {
+            throw new BusinessRuleException(e.getMessage());
         }
     }
 }
