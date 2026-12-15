@@ -1,6 +1,6 @@
 # Arena – Avaliação de Soluções de Projeto de Software
 
-![Diagrama de classes UML do modelo de domínio](/uml_dominio_arena.png)
+![Diagrama de classes UML do modelo de domínio](/uml_dominio_arena_etapa4.png)
 
 ## Sobre o projeto
 
@@ -22,8 +22,13 @@ A avaliação é feita automaticamente, **sem executar o código submetido**, po
 | US13 | Histórico de submissões | Mateus Henrique Lima Arruda |
 | US14 | Consulta das submissões de uma atividade | Erick Henrique Amorim da Silva |
 | US15 | Desempenho em uma atividade | João Victor Muniz Cabral |
+| US16 | Desempenho do estudante na turma | Matheus Costa Chaves |
+| US17 | Consulta de ranking | Lucas Ricardo Silva |
+| US18 | Cadastro e configuração de modelos de LLM | Mateus Henrique Lima Arruda |
+| US19 | Feedback sobre a avaliação | Erick Henrique Amorim da Silva |
+| US20 | Exportação de resultados | João Victor Muniz Cabral |
 
-As US1 a US5 (problemas, estudantes, estratégias, turmas e associação de estudantes às turmas) já estavam concluídas quando as US6 a US15 foram desenvolvidas.
+As US1 a US5 (problemas, estudantes, estratégias, turmas e associação de estudantes às turmas) já estavam concluídas quando as US6 a US20 foram desenvolvidas.
 
 ## Funcionalidades por User Story
 
@@ -94,6 +99,14 @@ O professor associa estudantes às suas turmas para definir quem poderá partici
 - **US14 – Submissões de uma atividade:** o professor vê as submissões dos estudantes da turma da atividade (estudante, data e hora, versão, status e nota), com **filtro por status** e detalhes e resultado de cada uma. Não acessa atividades de turmas pelas quais não é responsável.
 - **US15 – Desempenho em uma atividade:** disponível **somente para atividades concluídas**. O resumo traz quantidade de estudantes, quantos submeteram, avaliações concluídas, **média, maior e menor nota**; também há a lista individual e o detalhe (nota e resultado da avaliação) de cada estudante.
 
+### Desempenho, ranking, modelos de LLM, feedback e exportação (US16 a US20)
+
+- **US16 – Desempenho do estudante na turma:** o estudante consulta o próprio desempenho em uma turma. Para cada atividade da turma, vê a **quantidade de submissões**, a **situação da última submissão** e a **nota**, quando disponível. Há também indicadores gerais: **média, maior e menor nota** e **quantidade de atividades avaliadas**. Um estudante só consulta o seu próprio desempenho. Implementada em `DesempenhoEstudanteTurmaController`, `DesempenhoEstudanteTurmaService` e `DesempenhoEstudanteTurmaServiceImpl`, com consultas em lote por projeções (`SubmissaoResumoProjection` e `AvaliacaoNotaProjection`).
+- **US17 – Consulta de ranking:** ranking de uma **atividade** ou de uma **turma**, com **posição, estudante e pontuação** e tratamento consistente de empates. Estudantes consultam os rankings das turmas em que estão, e professores, os das turmas pelas quais são responsáveis. Implementada em `RankingController` e `RankingServiceImpl`, com `RankingResponseDto`, `ItemRankingDto` e `PontuacaoEstudanteDto`.
+- **US18 – Cadastro e configuração de modelos de LLM:** o professor **cadastra, consulta, edita e remove** modelos de LLM (nome, URL da API e chave de acesso). A **chave nunca aparece nas consultas**. Um modelo cadastrado pode ser usado em **várias atividades**, e o professor pode adicionar **modelos adicionais** a uma atividade (escolhidos entre os cadastrados) ou removê-los sem apagar o modelo do cadastro. O **LLM padrão** definido na criação da atividade permanece identificado como padrão. Com múltiplos modelos, todos avaliam a mesma submissão; o resultado e as **falhas de cada modelo** (sem resposta, erro da API ou falha de comunicação) são registrados separadamente, e a falha de qualquer um impede a conclusão da avaliação. Implementada com `ModeloLlmModel`, `TentativaLlmModel`, `TipoFalhaLlm`, `UrlApiLlm`, `ModeloLlmController`, `ConfiguracaoLlmController`, `ModeloLlmService`, `ConfiguracaoLlmService` e `RegistroTentativaLlmService`.
+- **US19 – Feedback sobre a avaliação:** após a avaliação ser concluída, o estudante envia um **feedback** com **comentário** e **posição** (concordância ou discordância) sobre o resultado. O feedback fica associado à avaliação, o estudante consulta o que enviou, o professor consulta os feedbacks dos estudantes de suas turmas e o **histórico** é mantido. Implementada com `FeedbackModel`, `PosicaoFeedback`, `FeedbackService`, `FeedbackServiceImpl`, `FeedbackEstudanteController` e `FeedbackProfessorController`.
+- **US20 – Exportação de resultados:** o professor exporta, em **CSV**, os resultados de uma **atividade** ou de uma **turma**, apenas das turmas pelas quais é responsável. O arquivo traz **estudante, matrícula, atividade, quantidade de submissões, última submissão, status e nota**, com uma linha por estudante e por atividade. Estudantes sem submissão aparecem com quantidade 0, status "Sem submissão" e demais campos vazios; a nota só aparece quando a última submissão está concluída e avaliada, e fica vazia (nunca zero) caso contrário.
+
 ## Endpoints informados pelo grupo
 
 | Método | Rota | US | Descrição |
@@ -104,6 +117,8 @@ O professor associa estudantes às suas turmas para definir quem poderá partici
 | GET | `/atividades/{id}/desempenho` | US15 | Resumo do desempenho da turma |
 | GET | `/atividades/{id}/desempenho/estudantes` | US15 | Lista individual de desempenho |
 | GET | `/atividades/{id}/desempenho/estudantes/{estudanteId}` | US15 | Nota e resultado de um estudante |
+| GET | `/professores/{professorId}/atividades/{atividadeId}/resultados/exportacao` | US20 | Exporta em CSV os resultados de uma atividade |
+| GET | `/professores/{professorId}/turmas/{turmaId}/resultados/exportacao` | US20 | Exporta em CSV os resultados de uma turma |
 
 ## Decisões de projeto
 
@@ -114,6 +129,15 @@ O professor associa estudantes às suas turmas para definir quem poderá partici
 - **Exceções de avaliação** baseadas em `AvaliacaoFalhaException`, que levam a submissão ao estado **Falha**; o acesso indevido do professor gera `AcessoNegadoException`, e o `GlobalExceptionHandler` converte as exceções de negócio em respostas HTTP (404 e 422, entre outras).
 - **Consultas em lote** nos repositórios (histórico, últimas versões por atividade, avaliações por submissão e turma com estudantes) para evitar o problema N+1.
 - **Desempenho (US15):** vale a **última versão** de cada estudante; média, maior e menor nota consideram só avaliações concluídas e ficam **nulas** (não zero) quando não há nenhuma. As notas usam `BigDecimal` com 2 casas decimais, calculadas por `CalculadoraEstatisticasDesempenho`.
+- **Desempenho do estudante (US16):** os resumos das submissões vêm de uma única consulta por projeção (`SubmissaoResumoProjection`), sem carregar o código-fonte, e as notas de `AvaliacaoNotaProjection`.
+- **Modelos de LLM (US18):** o cadastro do modelo (`ModeloLlm`) é separado da configuração por atividade (`ConfiguracaoLlm`), o que permite reutilizar um modelo em várias atividades e removê-lo de uma atividade sem apagá-lo do cadastro. Cada chamada a um modelo é registrada em `TentativaLlm`, com o tipo de falha em `TipoFalhaLlm`.
+- **Feedback (US19):** associado à avaliação, com `PosicaoFeedback` para concordância ou discordância, e histórico preservado.
+- **Exportação (US20):**
+  - `GeradorCsv` é uma classe pura, sem acesso a banco, que gera o texto do arquivo.
+  - Formato: separador `;`, UTF-8 com BOM (para o Excel abrir os acentos corretamente), nota com vírgula decimal e última submissão em `yyyy-MM-dd HH:mm:ss`.
+  - Segurança: textos que começam com `=`, `+`, `-` ou `@` recebem o prefixo `'` para evitar injeção de fórmulas, e a resposta usa `Cache-Control: no-store`, porque o arquivo contém dados pessoais.
+  - Acesso: reaproveita a regra da US14 (professor inexistente gera 404; professor que não é responsável pela turma gera 403).
+  - Dados: a query `findResumosParaExportacao` do `SubmissaoRepository` usa uma projeção sem o código-fonte, e `NotasSubmissaoConsulta` busca as notas em lote, podendo ser compartilhado com a US14.
 - **Arquitetura em camadas:** `Controller → Service → Repository`, com DTOs de entrada e saída, classes `Model` para o domínio e padrão de interface com `Impl` nos serviços de consulta.
 
 ## Tecnologias
@@ -136,4 +160,4 @@ mvn test
 mvn spring-boot:run
 ```
 
-O modelo de LLM e a chave de API são cadastrados pelo professor em cada atividade (US6), então não há chave global para configurar.
+Os modelos de LLM e as chaves de API são cadastrados pelo professor (US18) e escolhidos em cada atividade, então não há chave global para configurar.
