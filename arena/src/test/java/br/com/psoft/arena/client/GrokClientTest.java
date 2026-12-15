@@ -55,7 +55,12 @@ class GrokClientTest {
         RestClient.Builder builder = RestClient.builder(); // no base URL – endpoint built per request
         server = MockRestServiceServer.bindTo(builder).build();
         cripto = mock(CriptografiaService.class);
-        client = new GrokClient(builder.build(), objectMapper, cripto);
+        client = new GrokClient(builder.build(), objectMapper, cripto) {
+            @Override
+            protected InetAddress[] resolveAll(String host) throws UnknownHostException {
+                return new InetAddress[]{InetAddress.getByAddress(new byte[]{93, 0, 0, 1})};
+            }
+        };
 
         llm = mock(ConfiguracaoLlmModel.class);
         when(llm.getNomeModelo()).thenReturn("grok-3");
@@ -83,6 +88,15 @@ class GrokClientTest {
     }
 
     // ---------- sucesso ----------
+
+    @Test
+    void rejeitaCredencialRepetidaPeloProvedor() throws Exception {
+        responderComConteudo("""
+                {"nota":8,"evidencias":"Bearer chave-plana","justificativa":"ok"}
+                """);
+        var erro = assertThrows(RespostaLLMInvalidaException.class, () -> client.avaliar(llm, PROMPT));
+        org.assertj.core.api.Assertions.assertThat(erro.getMessage()).doesNotContain("chave-plana");
+    }
 
     @Test
     void deveExtrairNotaEvidenciasEJustificativa() throws Exception {
@@ -144,6 +158,7 @@ class GrokClientTest {
                 () -> client.avaliar(llm, PROMPT));
 
         assertEquals("Grok retornou erro HTTP 401", e.getMessage());
+        assertEquals(br.com.psoft.arena.models.llm.TipoFalhaLlm.ERRO_API, e.getTipo());
     }
 
     @Test
@@ -172,11 +187,12 @@ class GrokClientTest {
                 () -> client.avaliar(llm, PROMPT));
 
         assertEquals("Falha de comunicação com o Grok", e.getMessage());
+        assertEquals(br.com.psoft.arena.models.llm.TipoFalhaLlm.FALHA_COMUNICACAO, e.getTipo());
     }
 
     @Test
     void deveLancarIndisponivelQuandoCorpoVazio() {
-        responder("{}");
+        responder("");
 
         assertThrows(LLMIndisponivelException.class, () -> client.avaliar(llm, PROMPT));
     }
@@ -185,21 +201,21 @@ class GrokClientTest {
     void deveLancarIndisponivelQuandoChoicesVazio() {
         responder("{\"choices\": []}");
 
-        assertThrows(LLMIndisponivelException.class, () -> client.avaliar(llm, PROMPT));
+        assertThrows(RespostaLLMInvalidaException.class, () -> client.avaliar(llm, PROMPT));
     }
 
     @Test
     void deveLancarIndisponivelQuandoMessageNula() {
         responder("{\"choices\": [{\"message\": null}]}");
 
-        assertThrows(LLMIndisponivelException.class, () -> client.avaliar(llm, PROMPT));
+        assertThrows(RespostaLLMInvalidaException.class, () -> client.avaliar(llm, PROMPT));
     }
 
     @Test
     void deveLancarIndisponivelQuandoContentNulo() {
         responder("{\"choices\": [{\"message\": {\"content\": null}}]}");
 
-        assertThrows(LLMIndisponivelException.class, () -> client.avaliar(llm, PROMPT));
+        assertThrows(RespostaLLMInvalidaException.class, () -> client.avaliar(llm, PROMPT));
     }
 
     // ---------- resposta inválida: RespostaLLMInvalidaException ----------
@@ -277,6 +293,37 @@ class GrokClientTest {
     }
 
     // ---------- validação de URL ----------
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {301, 302, 303, 307, 308})
+    void recusaRedirecionamentoSemNovaRequisicao(int status) {
+        server.expect(requestTo(ENDPOINT)).andRespond(withStatus(HttpStatus.valueOf(status))
+                .header("Location", "https://outro.example/v1"));
+        var erro = assertThrows(LLMIndisponivelException.class, () -> client.avaliar(llm, PROMPT));
+        assertEquals(br.com.psoft.arena.models.llm.TipoFalhaLlm.ERRO_API, erro.getTipo());
+        server.verify();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"{}", "{", "null", "{\"choices\":[null]}",
+            "{\"choices\":[{\"message\":{\"content\":\"null\"}}]}"})
+    void estruturaInvalidaNaoEhFalhaDeComunicacao(String corpo) {
+        responder(corpo);
+        assertThrows(RespostaLLMInvalidaException.class, () -> client.avaliar(llm, PROMPT));
+    }
+
+    @Test
+    void classificaDnsSemExporMensagemDoResolvedor() {
+        var offline = new GrokClient(RestClient.builder().build(), objectMapper, cripto) {
+            @Override
+            protected InetAddress[] resolveAll(String host) throws UnknownHostException {
+                throw new UnknownHostException("segredo-ficticio");
+            }
+        };
+        var erro = assertThrows(LLMIndisponivelException.class, () -> offline.avaliar(llm, PROMPT));
+        assertEquals(br.com.psoft.arena.models.llm.TipoFalhaLlm.FALHA_COMUNICACAO, erro.getTipo());
+        org.assertj.core.api.Assertions.assertThat(erro).hasNoCause().hasMessageNotContaining("segredo-ficticio");
+    }
 
     @Test
     void deveRejeitarUrlNulaOuVazia() {

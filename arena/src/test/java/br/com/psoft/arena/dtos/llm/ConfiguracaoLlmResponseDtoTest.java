@@ -13,6 +13,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 @DisplayName("ConfiguracaoLlmResponseDto")
 class ConfiguracaoLlmResponseDtoTest {
+    @Test
+    void consultaNaoExibeCredencialEmUrlLegada() {
+        var legado = new ConfiguracaoLlmModel("legado", "https://user:segredo@example.org/v1", "cifrada", true);
+        org.junit.jupiter.api.Assertions.assertNull(ConfiguracaoLlmResponseDto.de(legado).getUrlApi());
+    }
 
     private static final String CHAVE_API = "chave-api-secreta";
     private static final String CHAVE_CRIPTOGRAFADA = "Y2hhdmUtY3JpcHRvZ3JhZGE=";

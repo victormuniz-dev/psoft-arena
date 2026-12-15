@@ -386,6 +386,19 @@ class AtividadeServiceTest {
             verify(atividadeRepository, never()).save(any(AtividadeModel.class));
         }
 
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"https://user:segredo@api.example/v1",
+                "https://api.example/v1?token=segredo", "https://[::1]/v1"})
+        void padraoRecusaUrlInseguraAntesDePersistir(String url) {
+            when(turmaService.buscarEntidadePorId(1L)).thenReturn(turma);
+            when(problemaService.buscarPorId(10L)).thenReturn(problema);
+            when(estrategiaService.buscarEntidadePorId(5L)).thenReturn(estrategia);
+            configuracaoLlm.setUrlApi(url);
+            var erro = assertThrows(BusinessRuleException.class, AtividadeServiceTest.this::criar);
+            org.assertj.core.api.Assertions.assertThat(erro).hasMessageNotContaining("segredo");
+            verify(atividadeRepository, never()).save(any());
+        }
+
         @Test
         @DisplayName("lança exceção quando a chave da API está em branco")
         void chaveApiEmBranco() {

@@ -18,6 +18,12 @@ public class ConfiguracaoLlmResponseDto {
     private boolean padrao;
     private boolean chaveConfigurada;
 
+    private Long modeloId;
+
+    public ConfiguracaoLlmResponseDto(Long id, String nomeModelo, String urlApi, boolean padrao, boolean chaveConfigurada) {
+        this(id, nomeModelo, urlApi, padrao, chaveConfigurada, null);
+    }
+
     public static ConfiguracaoLlmResponseDto de(ConfiguracaoLlmModel configuracao) {
         if (configuracao == null) {
             return null;
@@ -26,9 +32,10 @@ public class ConfiguracaoLlmResponseDto {
         return new ConfiguracaoLlmResponseDto(
                 configuracao.getId(),
                 configuracao.getNomeModelo(),
-                configuracao.getUrlApi(),
+                br.com.psoft.arena.models.llm.UrlApiLlm.paraConsulta(configuracao.getUrlApi()),
                 configuracao.isPadrao(),
                 configuracao.getChaveApiCriptografada() != null
-                        && !configuracao.getChaveApiCriptografada().isBlank());
+                        && !configuracao.getChaveApiCriptografada().isBlank(),
+                configuracao.getModelo() == null ? null : configuracao.getModelo().getId());
     }
 }

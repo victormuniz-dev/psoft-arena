@@ -8,13 +8,21 @@ public record ResultadoLLMResponseDto(
         String modelo,
         BigDecimal nota,
         String evidencias,
-        String justificativa) {
+        String justificativa,
+        Long configuracaoId,
+        Long modeloCadastroId) {
+
+    public ResultadoLLMResponseDto(String modelo, BigDecimal nota, String evidencias, String justificativa) {
+        this(modelo, nota, evidencias, justificativa, null, null);
+    }
 
     public static ResultadoLLMResponseDto de(ResultadoLLMModel resultado) {
         return new ResultadoLLMResponseDto(
-                resultado.getLlm().getNomeModelo(), // AJUSTE: getter do nome do modelo
+                resultado.getNomeModelo(),
                 resultado.getNota(),
                 resultado.getEvidencias(),
-                resultado.getJustificativa());
+                resultado.getJustificativa(),
+                resultado.getLlm().getId(),
+                resultado.getLlm().getModeloCadastroId());
     }
 }

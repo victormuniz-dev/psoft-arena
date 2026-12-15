@@ -4,6 +4,12 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
+import br.com.psoft.arena.models.llm.TentativaLlmModel;
+import br.com.psoft.arena.models.llm.TipoFalhaLlm;
+import br.com.psoft.arena.exception.LLMIndisponivelException;
+import br.com.psoft.arena.exception.RespostaLLMInvalidaException;
+import br.com.psoft.arena.services.llm.RegistroTentativaLlmService;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,22 +40,24 @@ public class AvaliacaoService {
     private final PromptBuilder promptBuilder;
     private final LLMClient llmClient;
     private final CalculadoraNotaFinal calculadora;
+    private final RegistroTentativaLlmService registro;
 
     public AvaliacaoService(SubmissaoRepository submissaoRepository,
                             AtividadeRepository atividadeRepository,
                             AvaliacaoRepository avaliacaoRepository,
                             PromptBuilder promptBuilder,
                             LLMClient llmClient,
-                            CalculadoraNotaFinal calculadora) {
+                            CalculadoraNotaFinal calculadora, RegistroTentativaLlmService registro) {
         this.submissaoRepository = submissaoRepository;
         this.atividadeRepository = atividadeRepository;
         this.avaliacaoRepository = avaliacaoRepository;
         this.promptBuilder = promptBuilder;
         this.llmClient = llmClient;
         this.calculadora = calculadora;
+        this.registro = registro;
     }
 
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public AvaliacaoModel avaliar(Long submissaoId) {
         // Uma única avaliação final por submissão
         Optional<AvaliacaoModel> existente = avaliacaoRepository.findBySubmissaoId(submissaoId);
@@ -71,32 +79,58 @@ public class AvaliacaoService {
 
         String prompt = promptBuilder.montar(submissao, atividade);
 
-        // Qualquer exceção aqui sobe: nada é salvo e a transação sofre rollback
+        UUID rodada = UUID.randomUUID();
+        List<TentativaLlmModel> tentativas = new ArrayList<>();
         List<ResultadoLLMModel> resultados = new ArrayList<>();
+        AvaliacaoFalhaException primeiraFalha = null;
         for (ConfiguracaoLlmModel llm : llms) {
-            RespostaLLM resposta = llmClient.avaliar(llm, prompt);
-            if (resposta == null || resposta.nota() == null) {
-                throw new AvaliacaoFalhaException("Resposta do LLM inválida ou sem nota");
+            try {
+                ResultadoLLMModel resultado = avaliarModelo(llm, prompt);
+                resultados.add(resultado);
+                tentativas.add(TentativaLlmModel.sucesso(rodada, submissao, resultado));
+            } catch (RuntimeException erro) {
+                TipoFalhaLlm tipo = classificar(erro);
+                tentativas.add(TentativaLlmModel.falha(rodada, submissao, llm, tipo));
+                if (primeiraFalha == null) {
+                    // A causa HTTP pode conter cabeçalhos ou corpo com credenciais.
+                    primeiraFalha = tipo == TipoFalhaLlm.RESPOSTA_INVALIDA
+                            ? new RespostaLLMInvalidaException("Resposta inválida do modelo")
+                            : new LLMIndisponivelException("Avaliação interrompida: " + tipo, null, tipo);
+                }
             }
-            if (resposta.nota() < 0 || resposta.nota() > 10) {
-                throw new AvaliacaoFalhaException("Nota da resposta do LLM fora do intervalo [0, 10]: " + resposta.nota());
-            }
-            if (resposta.evidencias() == null || resposta.evidencias().isBlank()
-                    || resposta.justificativa() == null || resposta.justificativa().isBlank()) {
-                throw new AvaliacaoFalhaException("Evidências e justificativa são obrigatórias na resposta do LLM");
-            }
-
-            resultados.add(new ResultadoLLMModel(
-                    llm,
-                    BigDecimal.valueOf(resposta.nota()),
-                    resposta.evidencias(),
-                    resposta.justificativa()));
+        }
+        registro.registrar(tentativas);
+        if (primeiraFalha != null) {
+            throw primeiraFalha;
         }
 
         NotaFinal notaFinal = calculadora.calcular(resultados);
         AvaliacaoModel avaliacao = new AvaliacaoModel(submissao, notaFinal, resultados);
 
         return avaliacaoRepository.save(avaliacao);
+    }
+
+    private ResultadoLLMModel avaliarModelo(ConfiguracaoLlmModel llm, String prompt) {
+        RespostaLLM resposta = llmClient.avaliar(llm, prompt);
+        if (resposta == null) {
+            throw new LLMIndisponivelException("Modelo sem resposta", null, TipoFalhaLlm.SEM_RESPOSTA);
+        }
+        if (resposta.nota() == null || !Double.isFinite(resposta.nota()) || resposta.nota() < 0 || resposta.nota() > 10
+                || resposta.evidencias() == null || resposta.evidencias().isBlank()
+                || resposta.justificativa() == null || resposta.justificativa().isBlank()) {
+            throw new RespostaLLMInvalidaException("Resultado incompleto ou nota inválida");
+        }
+        return new ResultadoLLMModel(llm, BigDecimal.valueOf(resposta.nota()), resposta.evidencias(), resposta.justificativa());
+    }
+
+    private TipoFalhaLlm classificar(RuntimeException erro) {
+        if (erro instanceof LLMIndisponivelException indisponivel) {
+            return indisponivel.getTipo();
+        }
+        if (erro instanceof RespostaLLMInvalidaException) {
+            return TipoFalhaLlm.RESPOSTA_INVALIDA;
+        }
+        return erro instanceof IllegalArgumentException ? TipoFalhaLlm.CONFIGURACAO_INVALIDA : TipoFalhaLlm.OUTRO;
     }
 
     @Transactional(readOnly = true)

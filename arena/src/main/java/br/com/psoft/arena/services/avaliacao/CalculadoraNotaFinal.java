@@ -35,7 +35,7 @@ public class CalculadoraNotaFinal {
     private String combinar(List<ResultadoLLMModel> resultados,
                             Function<ResultadoLLMModel, String> campo) {
         return resultados.stream()
-                .map(r -> "[" + r.getLlm().getNomeModelo() + "] " + campo.apply(r))
+                .map(r -> "[" + r.getNomeModelo() + "] " + campo.apply(r))
                 .collect(Collectors.joining("\n\n"));
     }
 }

@@ -1,11 +1,9 @@
 package br.com.psoft.arena.services.professor.consultaSubmissao;
 
 import java.math.BigDecimal;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +21,7 @@ import br.com.psoft.arena.repositories.atividade.AtividadeRepository;
 import br.com.psoft.arena.repositories.avaliacao.AvaliacaoRepository;
 import br.com.psoft.arena.repositories.professor.ProfessorRepository;
 import br.com.psoft.arena.repositories.submissao.SubmissaoRepository;
+import br.com.psoft.arena.services.avaliacao.NotasSubmissaoConsulta;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -34,6 +33,7 @@ public class ConsultaSubmissaoProfessorServiceImpl implements ConsultaSubmissaoP
     private final SubmissaoRepository submissaoRepository;
     private final AvaliacaoRepository avaliacaoRepository;
     private final ProfessorRepository professorRepository;
+    private final NotasSubmissaoConsulta notasSubmissaoConsulta;
 
     @Override
     public List<SubmissaoProfessorResponseDto> listarSubmissoes(
@@ -53,7 +53,7 @@ public class ConsultaSubmissaoProfessorServiceImpl implements ConsultaSubmissaoP
                     status
                 );
 
-        Map<Long, BigDecimal> notas = notasPorSubmissao(
+        Map<Long, BigDecimal> notas = notasSubmissaoConsulta.notasDasConcluidas(
             submissoes.stream()
                 .filter(submissao -> submissao.getStatus() == StatusSubmissao.CONCLUIDA)
                 .map(SubmissaoModel::getId)
@@ -108,25 +108,6 @@ public class ConsultaSubmissaoProfessorServiceImpl implements ConsultaSubmissaoP
         }
 
         return atividade;
-    }
-
-    private Map<Long, BigDecimal> notasPorSubmissao(List<Long> submissoesConcluidas) {
-        if (submissoesConcluidas.isEmpty()) {
-            return Collections.emptyMap();
-        }
-
-        List<AvaliacaoModel> avaliacoes = avaliacaoRepository.findBySubmissaoIdIn(
-            submissoesConcluidas
-        );
-
-        return avaliacoes.stream()
-            .filter(avaliacao -> avaliacao.getSubmissao() != null)
-            .filter(avaliacao -> avaliacao.getNotaFinal() != null)
-            .collect(Collectors.toMap(
-                avaliacao -> avaliacao.getSubmissao().getId(),
-                avaliacao -> avaliacao.getNotaFinal().getNota(),
-                (primeira, ignorada) -> primeira
-            ));
     }
 
     private ResultadoAvaliacaoResponseDto resultadoDaAvaliacao(SubmissaoModel submissao) {

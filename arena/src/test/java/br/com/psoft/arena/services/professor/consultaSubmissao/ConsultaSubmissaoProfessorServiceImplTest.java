@@ -43,6 +43,8 @@ import br.com.psoft.arena.repositories.atividade.AtividadeRepository;
 import br.com.psoft.arena.repositories.avaliacao.AvaliacaoRepository;
 import br.com.psoft.arena.repositories.professor.ProfessorRepository;
 import br.com.psoft.arena.repositories.submissao.SubmissaoRepository;
+import br.com.psoft.arena.services.avaliacao.NotasSubmissaoConsulta;
+import java.util.Map;
 
 @ExtendWith(MockitoExtension.class)
 class ConsultaSubmissaoProfessorServiceImplTest {
@@ -63,6 +65,9 @@ class ConsultaSubmissaoProfessorServiceImplTest {
 
     @Mock
     private ProfessorRepository professorRepository;
+
+    @Mock
+    private NotasSubmissaoConsulta notasSubmissaoConsulta;
 
     @InjectMocks
     private ConsultaSubmissaoProfessorServiceImpl consultaService;
@@ -103,8 +108,8 @@ class ConsultaSubmissaoProfessorServiceImplTest {
         prepararConsulta(PROFESSOR_RESPONSAVEL);
         when(submissaoRepository.findByAtividadeIdOrderByDataHoraSubmissaoDescVersaoDescIdDesc(ATIVIDADE_ID))
             .thenReturn(List.of(primeira, segunda));
-        when(avaliacaoRepository.findBySubmissaoIdIn(List.of(10L)))
-            .thenReturn(List.of(avaliacao(primeira, new BigDecimal("8.5"))));
+        when(notasSubmissaoConsulta.notasDasConcluidas(List.of(10L)))
+            .thenReturn(Map.of(10L, new BigDecimal("8.5")));
 
         List<SubmissaoProfessorResponseDto> resultado =
             consultaService.listarSubmissoes(PROFESSOR_RESPONSAVEL, ATIVIDADE_ID, null);
@@ -137,7 +142,7 @@ class ConsultaSubmissaoProfessorServiceImplTest {
         assertEquals(List.of(20L, 19L), resultado.stream().map(SubmissaoProfessorResponseDto::id).toList());
         assertEquals(2, resultado.get(0).versao());
         assertEquals(1, resultado.get(1).versao());
-        verify(avaliacaoRepository, never()).findBySubmissaoIdIn(any());
+        verify(notasSubmissaoConsulta).notasDasConcluidas(List.of());
     }
 
     @Test
@@ -152,8 +157,8 @@ class ConsultaSubmissaoProfessorServiceImplTest {
                 StatusSubmissao.CONCLUIDA
             ))
             .thenReturn(List.of(concluida));
-        when(avaliacaoRepository.findBySubmissaoIdIn(List.of(10L)))
-            .thenReturn(List.of(avaliacao(concluida, new BigDecimal("9.0"))));
+        when(notasSubmissaoConsulta.notasDasConcluidas(List.of(10L)))
+            .thenReturn(Map.of(10L, new BigDecimal("9.0")));
 
         List<SubmissaoProfessorResponseDto> resultado = consultaService.listarSubmissoes(
             PROFESSOR_RESPONSAVEL,
@@ -182,7 +187,7 @@ class ConsultaSubmissaoProfessorServiceImplTest {
         assertEquals(1, resultado.size());
         assertNull(resultado.get(0).nota());
         assertEquals(StatusSubmissao.PROCESSANDO, resultado.get(0).status());
-        verify(avaliacaoRepository, never()).findBySubmissaoIdIn(any());
+        verify(notasSubmissaoConsulta).notasDasConcluidas(List.of());
     }
 
     @Test
@@ -195,8 +200,8 @@ class ConsultaSubmissaoProfessorServiceImplTest {
         prepararConsulta(PROFESSOR_RESPONSAVEL);
         when(submissaoRepository.findByAtividadeIdOrderByDataHoraSubmissaoDescVersaoDescIdDesc(ATIVIDADE_ID))
             .thenReturn(List.of(concluida, emFila, processando));
-        when(avaliacaoRepository.findBySubmissaoIdIn(List.of(10L)))
-            .thenReturn(List.of(avaliacao(concluida, new BigDecimal("7.5"))));
+        when(notasSubmissaoConsulta.notasDasConcluidas(List.of(10L)))
+            .thenReturn(Map.of(10L, new BigDecimal("7.5")));
 
         List<SubmissaoProfessorResponseDto> resultado =
             consultaService.listarSubmissoes(PROFESSOR_RESPONSAVEL, ATIVIDADE_ID, null);
@@ -205,7 +210,7 @@ class ConsultaSubmissaoProfessorServiceImplTest {
         assertEquals(new BigDecimal("7.5"), resultado.get(0).nota());
         assertNull(resultado.get(1).nota());
         assertNull(resultado.get(2).nota());
-        verify(avaliacaoRepository).findBySubmissaoIdIn(List.of(10L));
+        verify(notasSubmissaoConsulta).notasDasConcluidas(List.of(10L));
     }
 
     @Test
@@ -219,7 +224,7 @@ class ConsultaSubmissaoProfessorServiceImplTest {
             consultaService.listarSubmissoes(PROFESSOR_RESPONSAVEL, ATIVIDADE_ID, null);
 
         assertTrue(resultado.isEmpty());
-        verify(avaliacaoRepository, never()).findBySubmissaoIdIn(any());
+        verify(notasSubmissaoConsulta).notasDasConcluidas(List.of());
     }
 
     @Test
