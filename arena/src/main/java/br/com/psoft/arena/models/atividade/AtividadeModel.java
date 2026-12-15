@@ -2,7 +2,6 @@ package br.com.psoft.arena.models.atividade;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 import br.com.psoft.arena.exception.BusinessRuleException;
@@ -148,8 +147,18 @@ public class AtividadeModel {
         if (configuracao == null) {
             throw new BusinessRuleException("A configuração de LLM é obrigatória");
         }
-        configuracoesLlm.add(configuracao);
+        if (configuracao.isPadrao() && getConfiguracaoLlmPadrao() != null) {
+            throw new BusinessRuleException("A atividade já possui um modelo padrão");
+        }
+        if (configuracao.getModelo() != null && getConfiguracoesLlm().stream()
+                .anyMatch(c -> c.getModelo() != null && c.getModelo().getId().equals(configuracao.getModelo().getId()))) {
+            throw new BusinessRuleException("O modelo já está associado à atividade");
+        }
+        if (configuracao.isRemovida() || configuracoesLlm.contains(configuracao)) {
+            throw new BusinessRuleException("A configuração não pode ser adicionada novamente");
+        }
         configuracao.associarAtividade(this);
+        configuracoesLlm.add(configuracao);
     }
 
     /**
@@ -158,7 +167,7 @@ public class AtividadeModel {
      * @return Lista imutável de configurações de LLM.
      */
     public List<ConfiguracaoLlmModel> getConfiguracoesLlm() {
-        return Collections.unmodifiableList(configuracoesLlm);
+        return configuracoesLlm.stream().filter(c -> !c.isRemovida()).toList();
     }
 
     /**

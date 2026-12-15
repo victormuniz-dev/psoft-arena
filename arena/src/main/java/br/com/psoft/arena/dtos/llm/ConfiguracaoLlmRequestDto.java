@@ -20,5 +20,7 @@ public class ConfiguracaoLlmRequestDto {
     private String urlApi;
 
     @NotBlank(message = "A chave da API é obrigatória")
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+    @io.swagger.v3.oas.annotations.media.Schema(accessMode = io.swagger.v3.oas.annotations.media.Schema.AccessMode.WRITE_ONLY)
     private String chaveApi;
 }

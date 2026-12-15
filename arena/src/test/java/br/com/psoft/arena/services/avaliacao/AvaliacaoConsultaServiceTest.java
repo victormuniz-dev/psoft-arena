@@ -51,7 +51,7 @@ class AvaliacaoConsultaServiceTest {
             avaliacaoRepository,
             promptBuilder,
             llmClient,
-            new CalculadoraNotaFinal()
+            new CalculadoraNotaFinal(), org.mockito.Mockito.mock(br.com.psoft.arena.services.llm.RegistroTentativaLlmService.class)
         );
     }
 
