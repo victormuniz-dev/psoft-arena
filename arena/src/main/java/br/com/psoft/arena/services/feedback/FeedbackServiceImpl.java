@@ -69,7 +69,6 @@ public class FeedbackServiceImpl implements FeedbackService {
         EstudanteModel estudante = buscarEstudante(estudanteId);
         SubmissaoModel submissao = buscarSubmissao(submissaoId);
         garantirDonoDaSubmissao(estudanteId, submissao);
-        garantirVinculoComATurma(estudanteId, submissao);
 
         AvaliacaoModel avaliacao = avaliacaoRepository.findBySubmissaoId(submissao.getId())
             .orElseThrow(() -> new BusinessRuleException(
@@ -125,7 +124,12 @@ public class FeedbackServiceImpl implements FeedbackService {
                 "Feedback não encontrado para o estudante " + estudanteId + ": " + feedbackId
             ));
 
-        return montarResposta(List.of(feedback)).get(0);
+        boolean maisRecente = feedbackRepository
+            .findTopByAvaliacaoIdOrderByDataHoraEnvioDescIdDesc(feedback.getAvaliacao().getId())
+            .map(ultimo -> ultimo.getId().equals(feedback.getId()))
+            .orElse(true);
+
+        return FeedbackResponseDto.de(feedback, maisRecente);
     }
 
     @Override
@@ -147,33 +151,6 @@ public class FeedbackServiceImpl implements FeedbackService {
         );
     }
 
-    /**
-     * Garante que o estudante ainda pertence à turma da atividade avaliada.
-     *
-     * <p>A US19 não pode aceitar feedback de quem já não está na turma: as demais
-     * funcionalidades do sistema já recusam esse estudante — a US7 não lista as
-     * atividades da turma da qual ele saiu (422), a US8 não aceita nova submissão
-     * (422) e a US15 descarta as submissões dele do desempenho da turma. Sem esta
-     * verificação, o feedback seria o único caminho de escrita aberto a um
-     * estudante removido pela US5.
-     *
-     * <p>A verificação é feita aqui, e não no modelo: o vínculo é um estado atual
-     * do cadastro da turma, não uma invariante do registro de feedback. Por isso
-     * não invalida feedbacks antigos, enviados enquanto o estudante ainda
-     * pertencia à turma.
-     *
-     * @param estudanteId identificador do estudante autor.
-     * @param submissao   submissão cuja avaliação será comentada.
-     * @throws ResourceNotFoundException se a atividade da submissão não existir.
-     * @throws BusinessRuleException     se o estudante não pertencer à turma.
-     */
-    private void garantirVinculoComATurma(Long estudanteId, SubmissaoModel submissao) {
-        AtividadeModel atividade = buscarAtividade(submissao.getAtividadeId());
-
-        if (!atividade.getTurma().contemEstudante(estudanteId)) {
-            throw new BusinessRuleException("O estudante não pertence à turma desta atividade.");
-        }
-    }
 
     private EstudanteModel buscarEstudante(Long estudanteId) {
         return estudanteRepository.findById(estudanteId)

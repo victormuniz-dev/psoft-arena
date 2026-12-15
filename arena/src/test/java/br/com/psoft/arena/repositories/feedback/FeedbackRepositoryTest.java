@@ -302,6 +302,7 @@ class FeedbackRepositoryTest {
 
         assertThat(proprios).containsExactlyInAnyOrder(
             "buscarComDetalhes",
+            "findTopByAvaliacaoIdOrderByDataHoraEnvioDescIdDesc",
             "listarDoEstudantePorSubmissao",
             "listarDoEstudante",
             "listarDasTurmas"

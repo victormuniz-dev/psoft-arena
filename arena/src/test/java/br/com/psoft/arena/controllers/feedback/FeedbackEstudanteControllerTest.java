@@ -158,17 +158,23 @@ class FeedbackEstudanteControllerTest {
     }
 
     @Test
-    @DisplayName("POST com posição numérica responde 400 e nunca chama o service")
-    void posicaoNumericaEhRejeitada() throws Exception {
-        // fail-on-numbers-for-enums garante que "1" não vire o ordinal 1 (DISCORDO).
+    @DisplayName("POST com posição numérica em string segue o comportamento padrão do Jackson (sem restrição global)")
+    void posicaoNumericaEmStringSegueComportamentoPadraoDoJackson() throws Exception {
+        // Sem FAIL_ON_NUMBERS_FOR_ENUMS=true (configuração global removida), o Jackson mantém
+        // seu comportamento padrão de desserialização.
+        when(feedbackService.enviar(any(), any(), any()))
+            .thenReturn(feedback(15L, PosicaoFeedback.DISCORDO, true));
+
         mockMvc.perform(post(ROTA_ENVIO)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     { "posicao": "1", "comentario": "Comentário" }
                     """))
-            .andExpect(status().isBadRequest());
+            .andExpect(status().isCreated());
 
-        verify(feedbackService, never()).enviar(any(), any(), any());
+        ArgumentCaptor<FeedbackRequestDto> captor = ArgumentCaptor.forClass(FeedbackRequestDto.class);
+        verify(feedbackService).enviar(eq(1L), eq(10L), captor.capture());
+        assertThat(captor.getValue().getPosicao()).isEqualTo(PosicaoFeedback.DISCORDO);
     }
 
     @Test

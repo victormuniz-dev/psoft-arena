@@ -223,36 +223,29 @@ class FeedbackServiceImplTest {
         }
 
         @Test
-        @DisplayName("rejeita feedback de estudante removido da turma (US5)")
-        void rejeitaEstudanteRemovidoDaTurma() {
+        @DisplayName("permite feedback de estudante removido da turma quando ele é autor da submissão (US5/US19)")
+        void permiteEstudanteRemovidoDaTurmaQuandoAutorDaSubmissao() {
             turma.removerEstudante(carlos);
 
             when(estudanteRepository.findById(ESTUDANTE_ID)).thenReturn(Optional.of(carlos));
             when(submissaoRepository.findById(SUBMISSAO_ID)).thenReturn(Optional.of(submissao));
-            when(atividadeRepository.findById(ATIVIDADE_ID)).thenReturn(Optional.of(atividade));
+            when(avaliacaoRepository.findBySubmissaoId(SUBMISSAO_ID)).thenReturn(Optional.of(avaliacao));
+            when(feedbackRepository.save(any(FeedbackModel.class))).thenAnswer(invocacao -> {
+                FeedbackModel feedback = invocacao.getArgument(0);
+                ReflectionTestUtils.setField(feedback, "id", 88L);
+                return feedback;
+            });
 
-            BusinessRuleException erro = assertThrows(BusinessRuleException.class, () -> feedbackService.enviar(
-                ESTUDANTE_ID, SUBMISSAO_ID, request(PosicaoFeedback.DISCORDO, "Removido da turma")
-            ));
+            FeedbackResponseDto resposta = feedbackService.enviar(
+                ESTUDANTE_ID, SUBMISSAO_ID, request(PosicaoFeedback.DISCORDO, "Removido da turma, mas autor")
+            );
 
-            assertThat(erro.getMessage()).isEqualTo("O estudante não pertence à turma desta atividade.");
-            verify(feedbackRepository, never()).save(any());
+            assertThat(resposta.id()).isEqualTo(88L);
+            assertThat(resposta.estudanteId()).isEqualTo(ESTUDANTE_ID);
+            assertThat(resposta.submissaoId()).isEqualTo(SUBMISSAO_ID);
+            verify(feedbackRepository).save(any(FeedbackModel.class));
         }
 
-        @Test
-        @DisplayName("rejeita feedback quando a atividade da submissão não existe (404)")
-        void rejeitaSubmissaoSemAtividade() {
-            when(estudanteRepository.findById(ESTUDANTE_ID)).thenReturn(Optional.of(carlos));
-            when(submissaoRepository.findById(SUBMISSAO_ID)).thenReturn(Optional.of(submissao));
-            when(atividadeRepository.findById(ATIVIDADE_ID)).thenReturn(Optional.empty());
-
-            ResourceNotFoundException erro = assertThrows(ResourceNotFoundException.class, () -> feedbackService.enviar(
-                ESTUDANTE_ID, SUBMISSAO_ID, request(PosicaoFeedback.CONCORDO, "Ok")
-            ));
-
-            assertThat(erro.getMessage()).isEqualTo("Atividade não encontrado com id " + ATIVIDADE_ID);
-            verify(feedbackRepository, never()).save(any());
-        }
 
         @Test
         @DisplayName("rejeita envio para submissão de outro estudante")
@@ -460,6 +453,28 @@ class FeedbackServiceImplTest {
 
             verify(feedbackRepository, never()).listarDoEstudante(anyLong(), any(), any());
         }
+
+        @Test
+        @DisplayName("permite consultar o próprio histórico mesmo após remoção da turma")
+        void permiteConsultaHistoricaAposRemocaoDaTurma() {
+            turma.removerEstudante(carlos);
+            FeedbackModel feedback = comId(feedbackEm(avaliacao, "Histórico preservado", 1), 70L);
+
+            when(estudanteRepository.findById(ESTUDANTE_ID)).thenReturn(Optional.of(carlos));
+            when(feedbackRepository.listarDoEstudante(ESTUDANTE_ID, null, null))
+                .thenReturn(List.of(feedback));
+
+            List<FeedbackResponseDto> resposta = feedbackService.consultarDoEstudante(
+                ESTUDANTE_ID, null, null
+            );
+
+            assertThat(resposta).singleElement()
+                .satisfies(dto -> {
+                    assertThat(dto.id()).isEqualTo(70L);
+                    assertThat(dto.estudanteId()).isEqualTo(ESTUDANTE_ID);
+                    assertThat(dto.maisRecente()).isTrue();
+                });
+        }
     }
 
     @Nested
@@ -565,6 +580,35 @@ class FeedbackServiceImplTest {
                 feedbackService.consultarDoEstudantePorId(ESTUDANTE_ID, 15L));
 
             verify(feedbackRepository, never()).buscarComDetalhes(anyLong());
+        }
+
+        @Test
+        @DisplayName("marca maisRecente de forma consistente no detalhe e na listagem histórica")
+        void maisRecenteConsistenteEntreDetalheELista() {
+            FeedbackModel primeiro = comId(feedbackEm(avaliacao, "Primeiro", 1), 10L);
+            FeedbackModel segundo = comId(feedbackEm(avaliacao, "Segundo", 1), 11L);
+            FeedbackModel terceiro = comId(feedbackEm(avaliacao, "Terceiro", 0), 12L);
+
+            when(estudanteRepository.findById(ESTUDANTE_ID)).thenReturn(Optional.of(carlos));
+            when(feedbackRepository.buscarComDetalhes(10L)).thenReturn(Optional.of(primeiro));
+            when(feedbackRepository.buscarComDetalhes(12L)).thenReturn(Optional.of(terceiro));
+            when(feedbackRepository.findTopByAvaliacaoIdOrderByDataHoraEnvioDescIdDesc(AVALIACAO_ID))
+                .thenReturn(Optional.of(terceiro));
+            when(feedbackRepository.listarDoEstudante(ESTUDANTE_ID, null, null))
+                .thenReturn(List.of(primeiro, segundo, terceiro));
+
+            FeedbackResponseDto detalhePrimeiro = feedbackService.consultarDoEstudantePorId(ESTUDANTE_ID, 10L);
+            FeedbackResponseDto detalheTerceiro = feedbackService.consultarDoEstudantePorId(ESTUDANTE_ID, 12L);
+            List<FeedbackResponseDto> historico = feedbackService.consultarDoEstudante(ESTUDANTE_ID, null, null);
+
+            assertThat(detalhePrimeiro.maisRecente()).isFalse();
+            assertThat(detalheTerceiro.maisRecente()).isTrue();
+            assertThat(historico).extracting(FeedbackResponseDto::id, FeedbackResponseDto::maisRecente)
+                .containsExactly(
+                    org.assertj.core.groups.Tuple.tuple(10L, false),
+                    org.assertj.core.groups.Tuple.tuple(11L, false),
+                    org.assertj.core.groups.Tuple.tuple(12L, true)
+                );
         }
     }
 

@@ -27,6 +27,14 @@ public interface FeedbackRepository extends JpaRepository<FeedbackModel, Long> {
     @Query("select f from FeedbackModel f where f.id = :id")
     Optional<FeedbackModel> buscarComDetalhes(@Param("id") Long id);
 
+    /**
+     * Retorna o feedback mais recente de uma avaliação.
+     *
+     * <p>Usado para marcar o indicador {@code maisRecente} na consulta de
+     * detalhe sem depender do tamanho da lista carregada.
+     */
+    Optional<FeedbackModel> findTopByAvaliacaoIdOrderByDataHoraEnvioDescIdDesc(Long avaliacaoId);
+
     @EntityGraph(attributePaths = {"estudante", "avaliacao", "avaliacao.submissao"})
     @Query("""
         select f from FeedbackModel f

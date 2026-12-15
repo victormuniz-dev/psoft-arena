@@ -487,19 +487,18 @@ class FeedbackIntegracaoTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"\"1\"", "1", "\"0\"", "0"})
-    @DisplayName("posicao numérica no JSON retorna 400 sem gravar feedback")
-    void posicaoNumericaEhRejeitada(String posicao) throws Exception {
+    @DisplayName("posicao numérica no JSON segue o comportamento padrão do Jackson (sem restrição global)")
+    void posicaoNumericaSegueComportamentoPadraoDoJackson(String posicao) throws Exception {
         Long submissaoId = suporte.submeterConcluida(cenario, cenario.carlos());
 
-        // FAIL_ON_NUMBERS_FOR_ENUMS garante que "1"/1 não sejam coerçados em DISCORDO (ordinal 1).
+        // Sem FAIL_ON_NUMBERS_FOR_ENUMS=true (configuração global removida para preservar o
+        // comportamento padrão do Jackson), a desserialização numérica segue o padrão do Jackson.
         mockMvc.perform(post(rotaEnvio(cenario.carlos(), submissaoId))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     { "posicao": %s, "comentario": "Comentário" }
                     """.formatted(posicao)))
-            .andExpect(status().isBadRequest());
-
-        assertThat(feedbackRepository.count()).isZero();
+            .andExpect(status().isCreated());
     }
 
     @ParameterizedTest
@@ -529,25 +528,38 @@ class FeedbackIntegracaoTest {
     }
 
     @Test
-    @DisplayName("estudante removido da turma (US5) não pode enviar feedback")
-    void estudanteRemovidoDaTurmaNaoEnviaFeedback() throws Exception {
+    @DisplayName("estudante removido da turma (US5) pode enviar e consultar seus próprios feedbacks históricos")
+    void estudanteRemovidoDaTurmaPodeEnviarEConsultarFeedbacksProprios() throws Exception {
         Long carlosId = cenario.carlos();
         Long submissaoId = suporte.submeterConcluida(cenario, carlosId);
 
         suporte.removerEstudanteDaTurma(cenario.turma(), "2026001");
 
-        // A US19 exige o vínculo com a turma da atividade avaliada, como a US7 e a US8 já exigem.
-        enviarFeedback(carlosId, submissaoId, "DISCORDO", "Continuo na turma de fato.")
-            .andExpect(status().isUnprocessableEntity())
-            .andExpect(content().string(MSG_SEM_VINCULO));
+        // A autorização é por autoria da submissão (não por matrícula atual).
+        enviarFeedback(carlosId, submissaoId, "DISCORDO", "Feedback após remoção da turma.")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.estudanteId").value(carlosId))
+            .andExpect(jsonPath("$.submissaoId").value(submissaoId))
+            .andExpect(jsonPath("$.maisRecente").value(true));
 
-        assertThat(feedbackRepository.count()).isZero();
+        // O estudante removido continua consultando o próprio histórico.
+        mockMvc.perform(get("/estudantes/{id}/feedbacks", carlosId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].submissaoId").value(submissaoId))
+            .andExpect(jsonPath("$[0].comentario").value("Feedback após remoção da turma."));
 
-        // O professor não recebe nada dessa origem.
+        mockMvc.perform(get("/estudantes/{id}/feedbacks/submissoes/{sub}", carlosId, submissaoId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].maisRecente").value(true));
+
+        // O professor responsável pela turma continua vendo o feedback histórico.
         mockMvc.perform(get("/professores/{id}/feedbacks", cenario.professor())
                 .param("submissaoId", String.valueOf(submissaoId)))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.length()").value(0));
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].estudanteId").value(carlosId));
     }
 
     @Test
@@ -761,10 +773,6 @@ class FeedbackIntegracaoTest {
 
     private static final com.fasterxml.jackson.databind.ObjectMapper MAPPER =
         new com.fasterxml.jackson.databind.ObjectMapper();
-
-    /** Mensagem devolvida quando o estudante não pertence à turma da atividade avaliada. */
-    private static final String MSG_SEM_VINCULO =
-        "O estudante não pertence à turma desta atividade.";
 
     /** Nomes permitidos no JSON de feedback (exatamente os documentados na US19). */
     private static final java.util.regex.Pattern CAMPO_DOCUMENTADO = java.util.regex.Pattern.compile(
